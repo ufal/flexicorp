@@ -394,9 +394,16 @@ def _run_flexencoder_reindex(
         cmd.extend(["--output-pando", str(output_pando)])
     if output_xidx:
         cmd.extend(["--output-xidx", str(output_xidx)])
+    # A web server / php-fpm / service often runs with a PATH without /usr/local/bin, where the
+    # installer puts pando-index (flexencoder looks it up on PATH): add the usual places
+    env = dict(os.environ)
+    extra = [str(Path(flexencoder_bin).parent), "/usr/local/bin", "/opt/homebrew/bin"]
+    have = [p for p in env.get("PATH", "").split(os.pathsep) if p]
+    env["PATH"] = os.pathsep.join(have + [p for p in extra if p not in have])
     proc = subprocess.run(
         cmd,
         cwd=str(project_root),
+        env=env,
         text=True,
         capture_output=True,
         check=False,
