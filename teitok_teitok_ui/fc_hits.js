@@ -832,8 +832,50 @@ window.ttFlexicorpCoreParts.hits = function () {
 				window.setbut(`but-${key}`);
 			}
 			if (typeof window !== 'undefined' && typeof window.setForm === 'function') {
+				// TEITOK's setForm rewrites every token (className reset, innerHTML from the stored XML):
+				// the hit highlighting (flexicorp-hit-token--* classes) would be lost, so it is put back
+				const snap = this._snapshotHitTokenClasses();
 				window.setForm(String(key));
+				this._restoreHitTokenClassesWhenDone(snap);
 			}
+		},
+
+		/** The flexicorp-* classes (hit groups, match, regions) of the tokens in the results, with where to find them again. */
+		_snapshotHitTokenClasses() {
+			if (typeof document === 'undefined') return [];
+			const out = [];
+			document.querySelectorAll('tok, dtok, mtok').forEach((el) => {
+				const classes = Array.from(el.classList).filter((c) => c.indexOf('flexicorp-') === 0);
+				if (!classes.length) return;
+				let anchor = el.parentElement;
+				while (anchor && /^(tok|dtok|mtok)$/i.test(anchor.tagName)) anchor = anchor.parentElement;
+				out.push({ el, id: el.getAttribute('id') || '', anchor, classes });
+			});
+			return out;
+		},
+
+		/** setForm works through the tokens in batches (an interval): wait for it, then restore the classes. */
+		_restoreHitTokenClassesWhenDone(snap) {
+			if (!snap || !snap.length || typeof window === 'undefined') return;
+			const restore = () => {
+				snap.forEach((r) => {
+					let targets = [];
+					if (r.el.isConnected) targets = [r.el];
+					else if (r.id && r.anchor && r.anchor.isConnected) {
+						targets = Array.from(r.anchor.querySelectorAll('tok, dtok, mtok')).filter((n) => n.getAttribute('id') === r.id);
+					}
+					targets.forEach((n) => r.classes.forEach((c) => n.classList.add(c)));
+				});
+			};
+			let tries = 0;
+			const iv = setInterval(() => {
+				tries += 1;
+				const busy = Array.isArray(window.tokarr) && window.tokarr.length > 0;
+				if (!busy || tries > 200) {
+					clearInterval(iv);
+					restore();
+				}
+			}, 25);
 		},
 
 		toggleSearchTag(key) {
