@@ -301,10 +301,11 @@ if ( !-d $tt ) {
 
 if ( $ws eq 'apache' ) { setup_apache(); } else { setup_nginx(); }
 
-# TEITOK's own tool that its pages still need with flexicorp: tt-xpath (tualign, XPath search,
-# the API). tt-cwb-encode / tt-cwb-xidx are replaced by flexencoder, tt-cqp is phased out, neotag
-# by flexipipe's flexitag. install-stack.pl rebuilds it when TEITOK's src/ changes.
-my @tt_tools = grep { !-e "/usr/local/bin/$_" } qw(tt-xpath);
+# TEITOK's own tools: tt-xpath (tualign, XPath search, the API) plus, for the time being,
+# tt-cwb-encode / tt-cwb-xidx so that existing set-ups keep working exactly as before. They are
+# being phased out in favour of flexencoder; tt-cqp is already gone, neotag is replaced by
+# flexipipe's flexitag. install-stack.pl rebuilds tt-xpath when TEITOK's src/ changes.
+my @tt_tools = grep { !-e "/usr/local/bin/$_" } qw(tt-xpath tt-cwb-encode tt-cwb-xidx);
 if (@tt_tools) {
 	print "Installing C++ modules of TEITOK\n";
 	for my $p (@tt_tools) {
