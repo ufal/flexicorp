@@ -30,6 +30,12 @@ TEITOK installation with Pando.
 
 - **TT_SHARED / TT_ROOT**: `teitok/.htaccess` (what install-teitok.pl writes), `SetEnv` in the
   Apache configuration, `fastcgi_param` in `nginx -T`, `env[...]` in php-fpm pools;
+- **the modules layer (TT_MODULES)**: the same places as TT_SHARED. When set, flexicorp's pages are
+  installed there (outside the web root, owned by the web user by default, shared by every TEITOK on
+  the server) and not into the shared project, which stays the user's. A fresh `install-teitok.pl`
+  creates it (default `/usr/local/share/teitok/modules`, macOS `/Users/Shared/teitok/modules`; `--modules DIR`,
+  `--modules-owner USER`, `--no-modules` for the old way) and gives the web server `TT_MODULES`, when the TEITOK
+  it installed reads that layer. An existing installation is not reconfigured: `install-stack.pl` says what to add;
 - **the shared project**: `<webroot>/teitok/shared`, else the project whose userlist has an admin
   for all projects;
 - **the TEITOK checkout**: TT_ROOT, the `teitok/Scripts` symlink, `$ttroot` in index.php, the
@@ -157,7 +163,7 @@ it up. By hand, the same is:
   whose sources changed, see above);
 - flexicorp in the venv (a wheel built from a clean copy, installed as the web user; a venv
   with root-owned files is given back to the web user first);
-- the pages in the shared project (`Sources/`, `Scripts/`, `Pages/`; locally changed files are
+- the pages in the modules layer when there is one, else in the shared project (`Sources/`, `Scripts/`, `Pages/`; locally changed files are
   kept as `.local-<time>`);
 - FQS: `/etc/fqs/fqs.json` and `/etc/fqs/fqs.env` are kept; only missing keys are added
   (`PYTHON_BIN`, `FLEXICORP_PANDO_LIB`, `PATH`), duplicate `FQS_SECRET` lines are reduced to

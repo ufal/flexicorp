@@ -1031,6 +1031,12 @@ if ( $want{flexicorp} && !unchanged( 'flexicorp', -x "$D->{venv}/bin/python"
 	remove_tree( $src, $whl );
 }
 
+# An existing TEITOK that reads a modules layer but has none set up: say how (its configuration is not changed here)
+if ( $want{pages} && !$D->{modules} && read_file( ( $D->{teitok_root} // '' ) . '/common/Sources/settings.php' ) =~ /TT_MODULES/ ) {
+	warn_('This TEITOK can read a modules layer (TT_MODULES: outside the web root, apart from the shared project, for every TEITOK on the server), but none is set up, so the pages go into the shared project.');
+	warn_('To use it: create a folder (e.g. /usr/local/share/teitok/modules, owned by the web user), add "SetEnv TT_MODULES <folder>" to teitok/.htaccess (nginx: fastcgi_param TT_MODULES <folder>;), then run this installer again with --modules <folder>.');
+}
+
 # ── TEITOK pages (shared project) ───────────────────────────────────────────────
 if ( $want{pages} && !unchanged( 'pages', -f ( $D->{modules} || $D->{shared} ) . '/Sources/flexicorp.php' ) ) {
 	step( 'flexicorp pages for TEITOK (' . ( $D->{modules} ? 'modules layer' : 'shared project' ) . ')' );

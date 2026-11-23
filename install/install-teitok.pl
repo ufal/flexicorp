@@ -24,6 +24,13 @@
 #   --site-title TITLE    title of that start page (asked; default "TEITOK corpora")
 #   --git-folder DIR      where the git checkouts go (default /home/git, macOS /Users/Shared/git)
 #   --shared-name NAME    name of the shared TEITOK project (default shared)
+#   --modules DIR         the modules layer (TT_MODULES): flexicorp's pages go here, outside the web root and
+#                         apart from the shared project (which is the user's), for every TEITOK on this
+#                         server. Default /usr/local/share/teitok/modules (macOS /Users/Shared/teitok/modules).
+#                         Used when the TEITOK installed reads it; the web server is given TT_MODULES
+#   --modules-owner USER  owner of that folder (default: the web user, so updates can run from TEITOK;
+#                         root keeps it out of the web server's reach)
+#   --no-modules          install the pages into the shared project, as before
 #   --admin-email EMAIL   --admin-password PW     the shared project's admin (asked otherwise)
 #   --teitok-repo URL     (default https://gitlab.com/maartenes/TEITOK.git; a local path works)
 #   --flexicorp-repo URL --flexicorp-ref REF --pando-repo URL --pando-ref REF
@@ -52,7 +59,7 @@ my %o = (
 	'pando-ref'      => '',
 	'shared-name'    => 'shared',
 );
-GetOptions( \%o, 'q', 'v', 'upgrade', 'fresh', 'webserver=s', 'no-stack', 'no-flexicorp', 'no-cwb', 'git-folder=s', 'demo!', 'project=s', 'site!', 'site-title=s',
+GetOptions( \%o, 'q', 'v', 'modules=s', 'modules-owner=s', 'no-modules', 'upgrade', 'fresh', 'webserver=s', 'no-stack', 'no-flexicorp', 'no-cwb', 'git-folder=s', 'demo!', 'project=s', 'site!', 'site-title=s',
 	'shared-name=s', 'admin-email=s', 'admin-password=s', 'teitok-repo=s', 'flexicorp-repo=s', 'flexicorp-ref=s',
 	'pando-repo=s', 'pando-ref=s', 'check', 'help|h' ) or exit 2;
 if ( $o{help} ) { open my $me, '<', $0; while (<$me>) { next if /^#!/; last unless /^#/; s/^# ?//; print; } exit 0; }
@@ -292,11 +299,36 @@ if ( !$smartyroot ) {
 
 my $sharedfldr = askuser( "What do you want the 'shared' TEITOK project to be called?", $o{'shared-name'} );
 my $tt = "$webroot/teitok";
+
+# The modules layer (TT_MODULES): repository files (flexicorp's pages, other modules) apart from the user's
+# shared project, install-level and outside the web root, so several TEITOKs on one machine share them.
+# Only when this TEITOK reads that layer; an older one gets the pages in the shared project, as before.
+my $modules = '';
+if ( !$o{'no-modules'} ) {
+	if ( read_file("$git/TEITOK/common/Sources/settings.php") =~ /TT_MODULES/ ) {
+		$modules = $o{modules} || ( $MAC ? '/Users/Shared/teitok/modules' : '/usr/local/share/teitok/modules' );
+		$modules =~ s{/+$}{};
+		make_path( map { "$modules/$_" } qw(Resources Sources Scripts Pages) );
+		my $mowner = $o{'modules-owner'} || $webuser;
+		sh( 'chown -R ' . q_($mowner) . ' ' . q_($modules) );
+		sh( 'chmod -R a+rX ' . q_($modules) );
+		print "  modules layer: $modules (owner $mowner)\n";
+	} else { print "  this TEITOK does not read a modules layer (TT_MODULES): flexicorp's pages go into the shared project\n"; }
+}
 if ( !-d $tt ) {
 	make_path($tt);
 	if ( !-d $tt ) { print "Creating the folder $tt failed\n"; exit 1; }
 	write_file( "$tt/.htaccess", "DirectoryIndex index.php\nRewriteEngine On\nRewriteCond %{SCRIPT_FILENAME} !-f\nRewriteCond %{SCRIPT_FILENAME} !-d\nRewriteRule ^(.*?)/(.*)\$ \$1/index.php/\$2\n\n\nSetEnv SMARTY_DIR $smartyroot\nSetEnv TT_SHARED $tt/$sharedfldr/\nSetEnv TT_ROOT $git/TEITOK/\n" );
 	symlink( "$git/TEITOK/Scripts", "$tt/Scripts" );    # the Javascript files
+}
+
+# Apache: TEITOK reads its environment from the .htaccess; nginx gets it in setup_nginx
+if ( $modules && $ws eq 'apache' && -f "$tt/.htaccess" ) {
+	my $h = read_file("$tt/.htaccess");
+	if ( $h !~ /^\s*SetEnv\s+TT_MODULES\b/m ) {
+		write_file( "$tt/.htaccess.before-modules", $h ) unless -e "$tt/.htaccess.before-modules";
+		write_file( "$tt/.htaccess", $h . ( $h =~ /\n\z/ ? '' : "\n" ) . "SetEnv TT_MODULES $modules\n" );
+	}
 }
 
 if ( $ws eq 'apache' ) { setup_apache(); } else { setup_nginx(); }
@@ -389,6 +421,7 @@ if ( !$o{'no-stack'} && confirm( 'Do you want to install the query stack (flexic
 	my $st = "$fx/install/install-stack.pl";
 	if ( -f $st ) {
 		my @a = ( 'perl', $st, '--teitok-root', "$git/TEITOK", '--shared', "$tt/$sharedfldr", '--web-user', $webuser, '--git-folder', $git, stack_args() );
+		push @a, '--modules', $modules if $modules;
 		push @a, '--fqs-admin', $shareduser if $shareduser;
 		push @a, @ARGV;    # options meant for install-stack.pl (e.g. --no-check)
 		system(@a);
@@ -489,9 +522,10 @@ sub setup_nginx {
 	print "!!!! php-fpm pool configuration not found - is php-fpm installed?\n" unless $pool;
 	$listen //= '127.0.0.1:9000';
 	my $pass = $listen =~ m{^/} ? "unix:$listen" : $listen;
+	my $modenv = $modules ? "fastcgi_param TT_MODULES $modules;\n\t\t" : '';
 	my $loc = <<"NGX";
 # TEITOK (written by install-teitok.pl): the rewrite from teitok/.htaccess, and
-# the environment TEITOK reads (TT_ROOT, TT_SHARED, SMARTY_DIR) for PHP.
+# the environment TEITOK reads (TT_ROOT, TT_SHARED, TT_MODULES, SMARTY_DIR) for PHP.
 location ^~ /teitok/ {
 	root $webroot;
 	index index.php;
@@ -506,7 +540,7 @@ location ^~ /teitok/ {
 		fastcgi_param PATH_INFO \$tt_path_info;
 		fastcgi_param TT_ROOT $git/TEITOK/;
 		fastcgi_param TT_SHARED $tt/$sharedfldr/;
-		fastcgi_param SMARTY_DIR $smartyroot;
+		${modenv}fastcgi_param SMARTY_DIR $smartyroot;
 		fastcgi_read_timeout 300;
 		fastcgi_pass $pass;
 	}
