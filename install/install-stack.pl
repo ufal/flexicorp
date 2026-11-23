@@ -33,6 +33,9 @@
 #                         confirmed once is not asked about again)
 #   --teitok-root DIR     the TEITOK checkout (TT_ROOT)          [detected]
 #   --shared DIR          the TEITOK shared project (TT_SHARED)  [detected]
+#   --modules DIR         the TEITOK modules layer (TT_MODULES), when the server has one  [detected]:
+#                         flexicorp's TEITOK pages go there (install-level, outside the web root) instead of
+#                         into the shared project
 #   --web-user USER       the user PHP runs as                    [detected]
 #   --git-folder DIR      where flexicorp, pando, fqs and flexencoder are checked out
 #                         [the folder of the flexicorp checkout this script runs from;
@@ -65,7 +68,7 @@
 #                         (fqs/manatee/install-lib.sh). Remembered: later runs rebuild the library
 #                         when fqs/manatee/ or the tree changed
 #   --portal DIR[,DIR]    install the FQS portal into these TEITOK projects (never the shared one;
-#                         teitok_teitok_ui/portal/README.md). Remembered: later runs update them.
+#                         teitok_modules/portal/README.md). Remembered: later runs update them.
 #                         A project with a Sources/startup.php of its own keeps it: the run says
 #                         which two lines to add. --portal '' forgets the projects (their files stay;
 #                         install-portal.pl --remove removes them)
@@ -120,7 +123,7 @@ my %o = (
 	only => '', skip => '',
 );    # channel and *-ref: undefined when not given (then the kept ones count)
 my @ORIG_ARGV = @ARGV;    # to restart with the same options when the pull updated this script
-GetOptions( \%o, 'detect', 'check', 'q|yes', 'teitok-root=s', 'shared=s', 'web-user=s', 'git-folder=s', 'channel=s',
+GetOptions( \%o, 'detect', 'check', 'q|yes', 'teitok-root=s', 'shared=s', 'modules=s', 'web-user=s', 'git-folder=s', 'channel=s',
 	'prefix=s', 'only=s', 'skip=s', 'flexicorp-repo=s', 'flexicorp-ref=s', 'pando-repo=s', 'pando-ref=s', 'fqs-repo=s', 'fqs-ref=s', 'flexencoder-repo=s', 'flexencoder-ref=s',
 	'manatee-src=s', 'portal=s', 'no-pull', 'no-deps', 'fqs-admin=s', 'no-check', 'no-frontends', 'force:s', 'cron', 'auto-update:s', 'no-auto-update', 'help|h' ) or exit 2;
 my $CRON = $o{cron} ? 1 : 0;
@@ -313,7 +316,7 @@ sub read_kept { my %h; for ( split /\n/, read_file(shift) ) { $h{$1} = $2 if /^(
 
 sub detect_teitok {
 	my %d = ( how => [] );
-	my %env;    # TT_ROOT / TT_SHARED / SMARTY_DIR => [value, source]
+	my %env;    # TT_ROOT / TT_SHARED / TT_MODULES / SMARTY_DIR => [value, source]
 	my $note = sub { my ( $k, $v, $src ) = @_; return if !defined $v || $v eq '' || $env{$k}; $v =~ s/^["']|["']$//g; $env{$k} = [ $v, $src ]; };
 
 	# 1. Apache: <webroot>/teitok/.htaccess, then SetEnv in the server config
@@ -321,26 +324,26 @@ sub detect_teitok {
 		my $ht = "$w/teitok/.htaccess";
 		next unless -r $ht;
 		my $s = read_file($ht);
-		while ( $s =~ /^\s*SetEnv\s+(TT_ROOT|TT_SHARED|SMARTY_DIR)\s+(\S+)/mg ) { $note->( $1, $2, $ht ); }
+		while ( $s =~ /^\s*SetEnv\s+(TT_ROOT|TT_SHARED|TT_MODULES|SMARTY_DIR)\s+(\S+)/mg ) { $note->( $1, $2, $ht ); }
 		$d{webroot} //= $w;
 		$d{apache_htaccess} = $ht;
 	}
 	my @apconf = grep { -d $_ } ( '/etc/apache2', '/etc/httpd', '/usr/local/etc/apache24', '/opt/homebrew/etc/httpd', '/usr/local/etc/httpd' );
 	if (@apconf) {
-		my $g = capture( 'grep -rhE "^[[:space:]]*SetEnv[[:space:]]+TT_(ROOT|SHARED)" ' . join( ' ', map { q_($_) } @apconf ) );
-		while ( $g =~ /SetEnv\s+(TT_ROOT|TT_SHARED|SMARTY_DIR)\s+(\S+)/g ) { $note->( $1, $2, 'apache config' ); }
+		my $g = capture( 'grep -rhE "^[[:space:]]*SetEnv[[:space:]]+TT_(ROOT|SHARED|MODULES)" ' . join( ' ', map { q_($_) } @apconf ) );
+		while ( $g =~ /SetEnv\s+(TT_ROOT|TT_SHARED|TT_MODULES|SMARTY_DIR)\s+(\S+)/g ) { $note->( $1, $2, 'apache config' ); }
 	}
 	# 2. nginx: fastcgi_param in the full configuration
 	if ( have('nginx') ) {
 		my $n = capture('nginx -T 2>&1');
-		while ( $n =~ /fastcgi_param\s+(TT_ROOT|TT_SHARED|SMARTY_DIR)\s+([^;\s]+)\s*;/g ) { $note->( $1, $2, 'nginx config' ); }
+		while ( $n =~ /fastcgi_param\s+(TT_ROOT|TT_SHARED|TT_MODULES|SMARTY_DIR)\s+([^;\s]+)\s*;/g ) { $note->( $1, $2, 'nginx config' ); }
 		$d{nginx_teitok} = 1 if $n =~ /TT_ROOT|TT_SHARED|\/teitok/;
 	}
 	# 3. php-fpm pools: env[TT_ROOT] = ...
 	for my $pool ( glob('/etc/php/*/fpm/pool.d/*.conf'), glob('/etc/php-fpm.d/*.conf'), glob('/etc/php*/php-fpm.d/*.conf'),
 		glob('/usr/local/etc/php-fpm.d/*.conf'), glob('/opt/homebrew/etc/php/*/php-fpm.d/*.conf') ) {
 		my $s = read_file($pool);
-		while ( $s =~ /^\s*env\[(TT_ROOT|TT_SHARED|SMARTY_DIR)\]\s*=\s*(\S+)/mg ) { $note->( $1, $2, $pool ); }
+		while ( $s =~ /^\s*env\[(TT_ROOT|TT_SHARED|TT_MODULES|SMARTY_DIR)\]\s*=\s*(\S+)/mg ) { $note->( $1, $2, $pool ); }
 	}
 
 	# shared project
@@ -357,6 +360,10 @@ sub detect_teitok {
 			last if $d{shared};
 		}
 	}
+	# modules layer (optional: install-level, outside the web root)
+	if ( $o{modules} ) { $d{modules} = $o{modules}; push @{ $d{how} }, 'modules: --modules'; }
+	elsif ( $env{TT_MODULES} ) { $d{modules} = $env{TT_MODULES}[0]; push @{ $d{how} }, "modules: TT_MODULES in $env{TT_MODULES}[1]"; }
+	$d{modules} =~ s{/+$}{} if $d{modules};
 	if ( $d{shared} ) {
 		$d{shared} =~ s{/+$}{};
 		$d{teitok_dir} = dirname( $d{shared} );
@@ -413,7 +420,7 @@ sub detect_teitok {
 # ── main ────────────────────────────────────────────────────────────────────
 my $D = detect_teitok();
 if ( $o{detect} ) {
-	for my $k (qw(teitok_root shared teitok_dir webroot web_user web_group webserver venv)) { print uc($k), '=', ( $D->{$k} // '' ), "\n"; }
+	for my $k (qw(teitok_root shared modules teitok_dir webroot web_user web_group webserver venv)) { print uc($k), '=', ( $D->{$k} // '' ), "\n"; }
 	print "HOW=$_\n" for @{ $D->{how} };
 	print "OS=$OS\nPKG=$PKG\nINIT=$INIT\n";
 	my $sd = "$o{prefix}/share/teitok-stack";
@@ -536,7 +543,9 @@ sub rust_ok {
 	for my $c ( 'cargo', '/opt/rust/cargo/bin/cargo', ( $ENV{HOME} ? "$ENV{HOME}/.cargo/bin/cargo" : () ) ) {
 		my $path = capture("command -v $c") || ( -x $c ? $c : '' );
 		next unless $path;
-		my $rv = capture( q_( dirname($path) . '/rustc' ) . ' --version' );
+		# a rustup shim under /opt/rust needs RUSTUP_HOME to find its toolchain (as root, HOME is /root)
+		my $pre = $path =~ m{^/opt/rust/} ? 'RUSTUP_HOME=/opt/rust/rustup CARGO_HOME=/opt/rust/cargo ' : '';
+		my $rv = capture( $pre . q_( dirname($path) . '/rustc' ) . ' --version' );
 		if ( $rv =~ /rustc (\d+)\.(\d+)/ && ( $1 > 1 || $2 >= 85 ) ) { return $path; }
 	}
 	return '';
@@ -576,8 +585,22 @@ if ( !$o{'no-deps'} && -f $MANIFEST && build_tools_ok() ) {
 	if ( $want{fqs} && !rust_ok() ) {
 		say_("  Rust >= 1.85 not found: installing it with rustup into /opt/rust\n");
 		make_path('/opt/rust');
-		run( 'rustup (stable, minimal)', "curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path",
-			env => { RUSTUP_HOME => '/opt/rust/rustup', CARGO_HOME => '/opt/rust/cargo' } );
+		# The variables go to sh (the right side of the pipe), not to curl. rustup's own downloader tries
+		# IPv6 first and can wait out the whole connect timeout on a server without IPv6 routing, so it
+		# downloads through curl, over IPv4.
+		my $rustup = "curl -4 -sSf https://sh.rustup.rs | env RUSTUP_USE_CURL=1 RUSTUP_HOME=/opt/rust/rustup CARGO_HOME=/opt/rust/cargo "
+			. "sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path";
+		my $got = 0;
+		for my $try ( 1 .. 3 ) {
+			$got = run( "rustup (stable, minimal), attempt $try of 3", $rustup, soft => 1 ) and last;
+			sleep 5 if $try < 3;
+		}
+		if ( !$got || !rust_ok() ) {
+			# Only FQS needs Rust: do not stop the rest of the stack (TEITOK pages, flexicorp, pando) for it
+			delete $want{fqs};
+			warn_('Rust could not be installed (no connection to static.rust-lang.org / sh.rustup.rs?): FQS is skipped, the rest of the stack is installed.');
+			warn_('Check the connection (curl -4 -sSI https://static.rust-lang.org; a proxy needs sudo -E), or install a Rust >= 1.85 (dnf/apt install rust cargo), then run: install-stack.pl --only fqs');
+		}
 	}
 }
 my $PY = python_ok() or fail('no python3 >= 3.10 found (flexicorp needs it)');
@@ -864,10 +887,10 @@ my %SRC = (
 	pando       => prints( source_print( $PANDO, '' ), source_print( $FLEXENC, 'flexicorp_pando' ) ),
 	flexencoder => prints( source_print( $FLEXENC, 'flexencoder' ) ),
 	flexicorp   => prints( source_print( $FLEXI, 'flexicorp', 'pyproject.toml' ), $D->{venv} ),
-	pages       => prints( source_print( $FLEXI, 'teitok_teitok_ui' ), $D->{shared} ),
+	pages       => prints( source_print( $FLEXI, 'teitok_modules' ), $D->{modules} || $D->{shared} ),
 	fqs         => prints( source_print( $FQS, '' ) ),
 	manatee     => prints( source_print( $FQS, 'manatee' ), manatee_print($MSRC), $MSRC ),
-	portal      => @PORTALS ? prints( source_print( $FLEXI, 'teitok_teitok_ui/portal' ), join( ';', @PORTALS ) ) : '',
+	portal      => @PORTALS ? prints( source_print( $FLEXI, 'teitok_modules/portal' ), join( ';', @PORTALS ) ) : '',
 );
 my %FORCE;
 if ( defined $o{force} ) {
@@ -1009,11 +1032,15 @@ if ( $want{flexicorp} && !unchanged( 'flexicorp', -x "$D->{venv}/bin/python"
 }
 
 # ── TEITOK pages (shared project) ───────────────────────────────────────────────
-if ( $want{pages} && !unchanged( 'pages', -f "$D->{shared}/Sources/flexicorp.php" ) ) {
-	step('flexicorp pages for TEITOK (shared project)');
-	my $ui = "$FLEXI/teitok_teitok_ui/install-teitok-ui.pl";
+if ( $want{pages} && !unchanged( 'pages', -f ( $D->{modules} || $D->{shared} ) . '/Sources/flexicorp.php' ) ) {
+	step( 'flexicorp pages for TEITOK (' . ( $D->{modules} ? 'modules layer' : 'shared project' ) . ')' );
+	my $ui = "$FLEXI/teitok_modules/install-teitok-ui.pl";
 	fail("$ui not found") unless -f $ui;
-	my $out = `perl $ui --shared @{[q_($D->{shared})]} --user @{[q_($WEBU)]} 2>&1`;
+	# the modules layer is install-level: owned by the installing user, not writable by the web server (no --user);
+	# the shared project is then only looked in for older copies that would hide the installed pages
+	my $out = $D->{modules}
+		? `perl $ui --modules @{[q_($D->{modules})]} --shared @{[q_($D->{shared})]} 2>&1`
+		: `perl $ui --shared @{[q_($D->{shared})]} --user @{[q_($WEBU)]} 2>&1`;
 	say_( map { "  $_\n" } split /\n/, $out );
 	fail('installing the TEITOK pages failed') if $?;
 	$manifest{pages} = { version => $FLEXI_VERSION, commit => $FLEXI_COMMIT, source => $SRC{pages} };
@@ -1023,7 +1050,7 @@ if ( $want{pages} && !unchanged( 'pages', -f "$D->{shared}/Sources/flexicorp.php
 # ── FQS portal (optional: only into the projects given with --portal) ───────────────
 if ( $want{portal} && @PORTALS && !unchanged( 'portal', !grep { !-f "$_/Sources/fqsportal.php" } @PORTALS ) ) {
 	step('FQS portal (' . scalar(@PORTALS) . ' project' . ( @PORTALS > 1 ? 's' : '' ) . ')');
-	my $pi = "$FLEXI/teitok_teitok_ui/portal/install-portal.pl";
+	my $pi = "$FLEXI/teitok_modules/portal/install-portal.pl";
 	fail("$pi not found") unless -f $pi;
 	my $all_ok = 1;
 	for my $p (@PORTALS) {
@@ -1443,7 +1470,7 @@ if ( $o{'fqs-admin'} ) {
 	while ( $s =~ /"(\w+)"\s*:\s*\{([^{}]*)\}/g ) { $old{$1} = $2; }
 	open my $fh, '>', "$mf.new-$$" or fail("cannot write $mf");
 	print $fh "{\n  \"installer\": \"install-stack.pl $VERSION\",\n  \"updated\": \"" . strftime( '%Y-%m-%dT%H:%M:%S%z', localtime ) . "\",\n";
-	print $fh "  \"teitok_root\": \"$D->{teitok_root}\",\n  \"shared\": \"$D->{shared}\",\n  \"web_user\": \"$WEBU\",\n  \"git_folder\": \"$GIT\",\n  \"channel\": \"$CHANNEL\",\n  \"components\": {\n";
+	print $fh "  \"teitok_root\": \"$D->{teitok_root}\",\n  \"shared\": \"$D->{shared}\",\n  \"modules\": \"@{[ $D->{modules} // '' ]}\",\n  \"web_user\": \"$WEBU\",\n  \"git_folder\": \"$GIT\",\n  \"channel\": \"$CHANNEL\",\n  \"components\": {\n";
 	my @parts;
 	for my $c (qw(teitok flexicorp pages flexencoder pando fqs manatee portal)) {
 		if ( $manifest{$c} ) {

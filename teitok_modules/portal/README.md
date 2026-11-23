@@ -69,7 +69,7 @@ box. Admins also see where each corpus's attributes came from, FQS's errors in f
    ```
    or on its own:
    ```bash
-   sudo perl teitok_teitok_ui/portal/install-portal.pl --project /var/www/html/teitok/corpora
+   sudo perl teitok_modules/portal/install-portal.pl --project /var/www/html/teitok/corpora
    ```
    flexicorp's pages must be in the shared project (install-stack does that).
 3. Add to its `Resources/settings.xml` (the installer lists what is still missing):

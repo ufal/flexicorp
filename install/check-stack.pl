@@ -15,7 +15,7 @@ use File::Temp qw(tempdir);
 use Getopt::Long;
 
 my %o = ( prefix => '/usr/local' );
-GetOptions( \%o, 'shared=s', 'web-user=s', 'prefix=s', 'no-smoke', 'url=s', 'help|h' ) or exit 2;
+GetOptions( \%o, 'shared=s', 'modules=s', 'web-user=s', 'prefix=s', 'no-smoke', 'url=s', 'help|h' ) or exit 2;
 if ( $o{help} ) { open my $me, '<', $0; while (<$me>) { next if /^#!/; last unless /^#/; s/^# ?//; print; } exit 0; }
 my $MAC = $^O eq 'darwin';
 $ENV{PATH} = "$o{prefix}/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin";
@@ -38,8 +38,10 @@ sub as_u {    # shell command line run as the web user
 # where things are: the manifest written by install-stack.pl, else options, else detection
 my $mf = read_file("$o{prefix}/share/teitok-stack/manifest.json");
 my %m;
-$m{$1} = $2 while $mf =~ /"(teitok_root|shared|web_user)"\s*:\s*"([^"]*)"/g;
+$m{$1} = $2 while $mf =~ /"(teitok_root|shared|modules|web_user)"\s*:\s*"([^"]*)"/g;
 my $shared = $o{shared} || $m{shared} || '';
+my $modules = $o{modules} || $m{modules} || '';    # the modules layer (TT_MODULES), when the pages were installed there
+my $pages_in = $modules ne '' ? $modules : $shared;
 if ( !$shared ) {
 	my $det = cap( 'perl ' . q_( dirname($0) . '/install-stack.pl' ) . ' --detect' );
 	$shared = $1 if $det =~ /^SHARED=(.+)$/m;
@@ -81,15 +83,16 @@ else {
 }
 
 # ── TEITOK pages ────────────────────────────────────────────────────────────
-head('TEITOK pages (shared project)');
-my $pm = read_file("$shared/Resources/flexicorp-teitok-ui.json");
-if ( !$pm ) { bad( 'flexicorp pages not installed in the shared project', 'install-stack.pl --only pages' ); }
+head( 'TEITOK pages (' . ( $modules ne '' ? 'modules layer' : 'shared project' ) . ')' );
+my $pm = read_file("$pages_in/Resources/flexicorp-teitok-ui.json");
+if ( !$pm ) { bad( 'flexicorp pages not installed in the ' . ( $modules ne '' ? 'modules layer' : 'shared project' ), 'install-stack.pl --only pages' ); }
 else {
 	my ($pv) = $pm =~ /"version"\s*:\s*"([^"]*)"/; my ($pc) = $pm =~ /"commit"\s*:\s*"([^"]*)"/;
 	ok( "pages $pv ($pc)" );
-	for my $f (qw(Sources/flexicorp.php Sources/fqs.php Scripts/flexicorp.js)) { -f "$shared/$f" ? 1 : bad( "$shared/$f missing", 'install-stack.pl --only pages' ); }
+	for my $f (qw(Sources/flexicorp.php Sources/fqs.php Scripts/flexicorp.js)) { -f "$pages_in/$f" ? 1 : bad( "$pages_in/$f missing", 'install-stack.pl --only pages' ); }
 	my @shadow = grep { -f $_ } map { ( "$_/Sources/flexicorp.php", "$_/Scripts/flexicorp.js" ) } grep { $_ ne $shared && -d $_ } glob( dirname($shared) . '/*' );
-	@shadow ? wrn( "project copies win over the shared pages: @shadow", 'remove them unless that project needs its own version' ) : ok('no project copies hide the shared pages');
+	if ( $modules ne '' ) { push @shadow, grep { -f $_ } map { "$shared/$_" } qw(Sources/flexicorp.php Scripts/flexicorp.js); }    # the shared project is closer to the project than the modules layer
+	@shadow ? wrn( "copies closer to the project win over the installed pages: @shadow", 'remove them unless that project needs its own version' ) : ok('no project or shared copies hide the installed pages');
 }
 
 # ── FQS ────────────────────────────────────────────────────────────────────

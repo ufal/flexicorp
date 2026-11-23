@@ -100,7 +100,7 @@ sources (the git trees plus any uncommitted changes and untracked files):
 | pando (with `libflexicorp_pando`) | the pando checkout, and `flexicorp_pando/` of the flexencoder checkout |
 | flexencoder | the flexencoder checkout (its own repository, `--flexencoder-repo`; it used to be flexicorp's `flexencoder/`) |
 | flexicorp | `flexicorp/`, `pyproject.toml` |
-| pages | `teitok_teitok_ui/` |
+| pages | `teitok_modules/` |
 | fqs | the fqs checkout (its own repository, `--fqs-repo`; it used to be flexicorp's `fqs/`) |
 | manatee (`libfqs_manatee`: native Manatee for FQS; only with a Manatee source tree) | `manatee/` of the fqs checkout, and the Manatee tree's configuration and built library |
 

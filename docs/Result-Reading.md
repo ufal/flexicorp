@@ -1,7 +1,7 @@
 # How flexicorp reads search results
 
 flexicorp's TEITOK pages get their results from pando, through FQS (`/query`, `/run`) or locally
-(`flexicorp-pando`). One reader, `teitok_teitok_ui/fc_result.php`, turns every answer into a
+(`flexicorp-pando`). One reader, `teitok_modules/fc_result.php`, turns every answer into a
 **flexicorp result**, the shape the pages show. This page is the contract between the two.
 
 - **What comes in:** pando's [result format](https://github.com/ufal/pando/blob/main/wiki/Result-Format.md),

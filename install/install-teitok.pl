@@ -320,7 +320,15 @@ if ( !$o{'no-cwb'} && !have('cqp') ) {
 		my $cw = tempdir( 'cwb-XXXXXX', TMPDIR => 1, CLEANUP => 1 );
 		if ( $system eq 'debian/ubuntu' ) { pkg_install(qw(autoconf bison flex gcc make pkg-config libc6-dev libncurses-dev libpcre3-dev libglib2.0-dev libreadline-dev)); }
 		elsif ( $S{pkg} =~ /dnf|yum/ ) { pkg_install(qw(autoconf bison flex gcc make pkgconf ncurses-devel pcre-devel glib2-devel readline-devel)); }
-		if ( sh("cd $cw && svn export -q http://svn.code.sf.net/p/cwb/code/cwb/trunk cwb") ) {
+		# SourceForge's SVN sometimes breaks off a download ("truncated HTTP response body"): try again
+		my $got = 0;
+		for my $try ( 1 .. 3 ) {
+			sh("rm -rf $cw/cwb") if $try > 1;
+			if ( sh("cd $cw && svn export -q http://svn.code.sf.net/p/cwb/code/cwb/trunk cwb") ) { $got = 1; last; }
+			print "  (downloading CWB failed, attempt $try of 3)\n";
+			sleep( 10 * $try ) if $try < 3;
+		}
+		if ($got) {
 			my $script = $MAC ? 'install-mac-osx' : 'install-linux';
 			sh("cd $cw/cwb && CWB_LIVE_DANGEROUSLY=1 ./install-scripts/$script --quiet") or print "  (building CWB failed, see $LOG)\n";
 			sh('cp /usr/local/cwb-*/bin/* /usr/local/bin/') if !-e '/usr/local/bin/cqp';
