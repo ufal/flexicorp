@@ -359,7 +359,8 @@
 					$ttfq_body[ $k ] = $v;
 				}
 			}
-			if ( ( isset( $ttfq_body['name'] ) || isset( $ttfq_body['from'] ) ) && $ttfq_sid !== '' ) $ttfq_body['session_id'] = $ttfq_sid;
+			// always: FQS logs one identity per visitor; it makes a hit-set only for name / from
+			if ( $ttfq_sid !== '' ) $ttfq_body['session_id'] = $ttfq_sid;
 			if ( isset( $ttfq_in['timeout_ms'] ) ) $ttfq_body['timeout_ms'] = $ttfq_int( 'timeout_ms', 0, 1, 600000 );
 			break;
 		case 'run':

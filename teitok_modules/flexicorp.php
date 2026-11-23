@@ -3250,6 +3250,12 @@ if ( is_file( __DIR__ . '/custom_layers_names.php' ) ) {
 				// the user's engine session: named queries defined again unchanged are reused
 				$engineSid = function_exists( 'tt_fc_engine_session_id' ) ? tt_fc_engine_session_id( (string)($probe['corpus_id'] ?? '') ) : '';
 				if ( $engineSid !== '' ) $payload['session_id'] = $engineSid;
+			} else {
+				// plain searches carry the visitor's session too: FQS logs one identity per visitor
+				// (a search and its freq follow-up were two: ip:<this host> and session:…), and uses
+				// the id for a hit-set only when a name / from is sent
+				$engineSid = function_exists( 'tt_fc_engine_session_id' ) ? tt_fc_engine_session_id( (string)($probe['corpus_id'] ?? '') ) : '';
+				if ( $engineSid !== '' && empty($payload['session_id']) ) $payload['session_id'] = $engineSid;
 			}
 			$resp = tt_flexicorp_http_json_request('POST', $url . ( $isProgram ? '/run' : '/query' ), $payload, $headers, $isProgram ? 120.0 : 10.0);
 			$opErr = '';

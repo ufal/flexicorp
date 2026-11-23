@@ -266,7 +266,14 @@
 					}
 				}
 				if ( !is_string($fragXml) || $fragXml === '' ) {
-					$fragXml = tt_flexicorp_xidx_read_xml_slice($xmlPath, (int)$tokRec['xml_start'], (int)$tokRec['xml_end']);
+					// no structural region (token-window scope): the whole match, not only its first token
+					$xmlEnd = (int)$tokRec['xml_end'];
+					if ( isset($hit['match_end']) && (int)$hit['match_end'] > $pos ) {
+						$endRec = $tokMap[(string)(int)$hit['match_end']] ?? null;
+						if ( !is_array($endRec) && !isset($tokMap[(string)$pos]) ) $endRec = $tokMap[(string)((int)$hit['match_end'] - 1)] ?? null;
+						if ( is_array($endRec) && (int)$endRec['doc_idx'] === $docIdx && (int)$endRec['xml_end'] > $xmlEnd ) $xmlEnd = (int)$endRec['xml_end'];
+					}
+					$fragXml = tt_flexicorp_xidx_read_xml_slice($xmlPath, (int)$tokRec['xml_start'], $xmlEnd);
 				}
 				if ( !is_string($fragXml) || $fragXml === '' ) continue;
 

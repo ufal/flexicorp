@@ -927,6 +927,39 @@
 			}
 		}
 
+		if ( ! function_exists( 'tt_fqs_language_code' ) ) {
+			/**
+			 * A language as its code: a catalogue can name it ("english", "Czech") next to or instead of
+			 * the code; the English name of a language gives its ISO 639 code (the common languages, plus
+			 * every code PHP's intl knows), anything else stays as it is.
+			 */
+			function tt_fqs_language_code( $val ) {
+				static $byName = null;
+				$v = strtolower( trim( (string) $val ) );
+				if ( $v === '' || preg_match( '/^[a-z]{2,3}(?:[-_][a-z0-9]+)?$/', $v ) && strlen( $v ) <= 3 ) return $v;
+				if ( $byName === null ) {
+					$byName = array( 'arabic' => 'ar', 'bulgarian' => 'bg', 'catalan' => 'ca', 'czech' => 'cs', 'welsh' => 'cy',
+						'danish' => 'da', 'german' => 'de', 'greek' => 'el', 'english' => 'en', 'spanish' => 'es', 'estonian' => 'et',
+						'basque' => 'eu', 'persian' => 'fa', 'finnish' => 'fi', 'french' => 'fr', 'irish' => 'ga', 'galician' => 'gl',
+						'ancient greek' => 'grc', 'hebrew' => 'he', 'hindi' => 'hi', 'croatian' => 'hr', 'hungarian' => 'hu',
+						'armenian' => 'hy', 'icelandic' => 'is', 'italian' => 'it', 'japanese' => 'ja', 'georgian' => 'ka',
+						'korean' => 'ko', 'latin' => 'la', 'lithuanian' => 'lt', 'latvian' => 'lv', 'maltese' => 'mt', 'dutch' => 'nl',
+						'norwegian' => 'no', 'polish' => 'pl', 'portuguese' => 'pt', 'romanian' => 'ro', 'russian' => 'ru',
+						'slovak' => 'sk', 'slovenian' => 'sl', 'albanian' => 'sq', 'serbian' => 'sr', 'swedish' => 'sv', 'tamil' => 'ta',
+						'turkish' => 'tr', 'ukrainian' => 'uk', 'urdu' => 'ur', 'vietnamese' => 'vi', 'chinese' => 'zh' );
+					if ( class_exists( 'ResourceBundle' ) && class_exists( 'Locale' ) ) {
+						foreach ( (array) ResourceBundle::getLocales( '' ) as $loc ) {
+							$c = Locale::getPrimaryLanguage( $loc );
+							if ( ! is_string( $c ) || $c === '' ) continue;
+							$n = strtolower( (string) Locale::getDisplayLanguage( $c, 'en' ) );
+							if ( $n !== '' && $n !== $c && ! isset( $byName[ $n ] ) ) $byName[ $n ] = $c;
+						}
+					}
+				}
+				return isset( $byName[ $v ] ) ? $byName[ $v ] : $v;
+			}
+		}
+
 		if ( ! function_exists( 'tt_fqs_row_languages' ) ) {
 			function tt_fqs_row_languages( array $corp ) {
 				$langs = array();
@@ -937,6 +970,7 @@
 				foreach ( $langs as $lc ) {
 					$lc = strtolower( trim( (string) $lc ) );
 					if ( $lc === '' || in_array( $lc, array( 'und', 'unk', 'unknown', 'zxx', 'mul' ), true ) ) continue;
+					$lc = tt_fqs_language_code( $lc );
 					$out[ $lc ] = $lc;
 				}
 				return array_values( $out );
@@ -1262,7 +1296,8 @@
 						if ( ! is_array( $f ) || ( isset( $f['kind'] ) ? $f['kind'] : '' ) !== $want || empty( $f['url'] ) ) continue;
 						$url = (string) $f['url'];
 						$c = isset( $f['corpus'] ) ? (string) $f['corpus'] : '';
-						if ( $want === 'kontext' && $c !== '' ) $url .= '/query?corpname=' . rawurlencode( $c );
+						// FQS gives the corpus's own query page; a bare KonText address gets the corpus added
+						if ( $want === 'kontext' && $c !== '' && strpos( $url, 'corpname=' ) === false ) $url = rtrim( $url, '/' ) . '/query?corpname=' . rawurlencode( $c );
 						$out[] = array( $want, isset( $f['label'] ) ? (string) $f['label'] : $want, $url );
 						break;
 					}
@@ -1408,7 +1443,14 @@
 					$tags[] = tt_fqs_facet_link( 'other', 'demo', '{%Demo}', 'corpus-tag corpus-tag-demo' );
 				}
 				$langs = array();
-				foreach ( tt_fqs_row_languages( $corp ) as $lc ) $langs[] = tt_fqs_facet_link( 'lang', $lc, $h( tt_fqs_language_name( $lc ) ), 'corpus-lang' );
+				$langSeen = array();   // one label per language name (a catalogue can give "Czech" and "czech")
+				foreach ( tt_fqs_row_languages( $corp ) as $lc ) {
+					$ln = tt_fqs_language_name( $lc );
+					$lk = mb_strtolower( (string) $ln, 'UTF-8' );
+					if ( isset( $langSeen[ $lk ] ) ) continue;
+					$langSeen[ $lk ] = 1;
+					$langs[] = tt_fqs_facet_link( 'lang', $lc, $h( $ln ), 'corpus-lang' );
+				}
 
 				$links = array();
 				$icon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
@@ -1421,8 +1463,18 @@
 						$links[] = '<a class="corpus-more corpus-frontend corpus-frontend-' . $h( $alt[0] ) . '" href="' . $h( $alt[2] ) . '">{%Search in} ' . $h( $alt[1] ) . '</a>';
 					}
 					if ( $url !== '' ) $links[] = '<a class="' . ( $links ? 'corpus-more' : 'corpus-main' ) . '" href="' . $h( $url ) . '">' . ( $links ? '{%About}' : '<span>{%Open}</span>' ) . '</a>';
-				} elseif ( $url !== '' ) {
-					$links[] = '<a class="corpus-main" href="' . $h( $url ) . '"><span>{%Open in} ' . $h( $ifLabel ) . '</span></a>';
+				} else {
+					// <flexicorp corpuslist_portal="URL"/>: a TEITOK project with the FQS portal
+					// (portal/README.md) searches the corpora that have no TEITOK project of their own;
+					// their own interface (KonText, …) is then a second link
+					$portal = function_exists( 'getset' ) ? trim( (string) getset( 'flexicorp/corpuslist_portal', '' ) ) : '';
+					if ( $portal !== '' && $id !== '' ) {
+						$pbase = preg_match( '#index\.php$#', $portal ) ? $portal : rtrim( $portal, '/' ) . '/index.php';
+						$links[] = '<a class="corpus-main" href="' . $h( $pbase . '?action=flexicorp&corpus=' . rawurlencode( $id ) ) . '">' . $icon . '<span>{%Search}</span></a>';
+						if ( $url !== '' ) $links[] = '<a class="corpus-more corpus-frontend corpus-frontend-' . $h( $kind ) . '" href="' . $h( $url ) . '">{%in} ' . $h( $ifLabel ) . '</a>';
+					} elseif ( $url !== '' ) {
+						$links[] = '<a class="corpus-main" href="' . $h( $url ) . '"><span>{%Open in} ' . $h( $ifLabel ) . '</span></a>';
+					}
 				}
 
 				return array(
@@ -1500,10 +1552,48 @@
 			 * repository): its tags, the name, languages and figures on one line, the start of the
 			 * description (all of it on hover), the links.
 			 */
-			function tt_fqs_render_corpus_entry( array $corp, $showInterface ) {
+			function tt_fqs_render_corpus_entry( array $corp, $showInterface, $compact = false ) {
 				$v = tt_fqs_corpus_view( $corp );
 				$h = function ( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' ); };
 				$out = '<li' . tt_fqs_corpus_attrs( $v ) . '>';
+				if ( $compact ) {
+					// a long list: the name, then languages, features and figures on one line; the
+					// description on one line, which opens (▸) to all of it and the corpus's details;
+					// the link at the right
+					$meta = array();
+					if ( $v['langs'] ) $meta[] = '<span class="corpus-langs">' . implode( '<span class="corpus-sep">, </span>', $v['langs'] ) . '</span>';
+					if ( $v['tags'] ) $meta[] = '<span class="corpus-tags">' . implode( '<span class="corpus-sep">, </span>', $v['tags'] ) . '</span>';
+					if ( $v['size'] ) $meta[] = '<span><b>' . tt_fqs_number( $v['size'] ) . '</b> {%tokens}</span>';
+					if ( $v['docs'] ) $meta[] = '<span><b>' . tt_fqs_number( $v['docs'] ) . '</b> ' . ( $v['docs'] == 1 ? '{%document}' : '{%documents}' ) . '</span>';
+					if ( $showInterface ) $meta[] = '<span class="corpus-interface">' . $h( $v['ifLabel'] ) . '</span>';
+					$out .= '<div class="corpus-main-col"><p class="corpus-line"><span class="corpus-name">' . tt_fqs_corpus_title( $v ) . '</span>'
+						. ( $meta ? ' <span class="corpus-facts">' . implode( '<span class="corpus-sep"> · </span>', $meta ) . '</span>' : '' ) . '</p>';
+					// the details: the whole description, the id, the catalogue's other labels, when it was registered
+					$more = array();
+					if ( $v['id'] !== '' ) $more[] = '<span>{%ID}: <code>' . $h( $v['id'] ) . '</code></span>';
+					if ( ! empty( $corp['created_at'] ) ) $more[] = '<span>{%Registered}: ' . $h( substr( (string) $corp['created_at'], 0, 10 ) ) . '</span>';
+					$other = array();
+					if ( ! empty( $corp['facets']['other'] ) && is_array( $corp['facets']['other'] ) ) {
+						foreach ( $corp['facets']['other'] as $o ) {
+							$o = (string) $o;
+							if ( $o === '' || tt_fqs_language_code( $o ) !== strtolower( $o ) ) continue;   // a language again
+							$other[] = tt_fqs_facet_link( 'other', $o, $h( $o ), 'corpus-tag' );
+						}
+					}
+					if ( $v['desc_plain'] !== '' || $more || $other ) {
+						$out .= '<details class="corpus-details"><summary title="{%More about this corpus}">'
+							. '<span class="corpus-description' . ( $v['auto'] ? ' corpus-description-auto' : '' ) . '">'
+							. ( $v['desc_plain'] !== '' ? $h( $v['desc_plain'] ) : '{%Details}' ) . '</span></summary>'
+							. '<div class="corpus-details-body">'
+							. ( $v['desc_plain'] !== '' ? '<p class="corpus-description-full">' . $v['desc'] . ( $v['edit'] !== '' ? ' ' . $v['edit'] : '' ) . '</p>' : '' )
+							. ( $more ? '<p class="corpus-more-facts">' . implode( '<span class="corpus-sep"> · </span>', $more ) . '</p>' : '' )
+							. ( $other ? '<p class="corpus-other-tags">' . implode( ' ', $other ) . '</p>' : '' )
+							. '</div></details>';
+					}
+					$out .= '</div>';
+					if ( $v['links'] ) $out .= '<p class="corpus-links">' . implode( ' ', $v['links'] ) . '</p>';
+					return $out . "</li>\n";
+				}
 				if ( $v['tags'] ) $out .= '<p class="corpus-tags">' . implode( '<span class="corpus-sep">, </span>', $v['tags'] ) . '</p>';
 				$out .= '<h3>' . tt_fqs_corpus_title( $v ) . '</h3>';
 				$meta = array();
@@ -1694,6 +1784,38 @@
 				. "$P .corpusentries .corpus-langs{display:inline-flex;flex-wrap:wrap;gap:.3em}"
 				. "$P .corpusentries p.corpus-description{max-height:none}"
 				. "$P .corpusentries .corpus-links a{min-height:2.2em;font-size:.9em}"
+				// a long list: compact rows (the name, then languages, features and figures as one line; the
+				// description on one line, opening to the details; the link at the right)
+				. "$P ul.corpusentries.corpus-compact li.corpus{display:flex;flex-direction:row;align-items:center;gap:1em;padding:.45em 0}"
+				. "$P .corpus-compact .corpus-main-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:.1em}"
+				. "$P .corpus-compact p.corpus-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15em .8em}"
+				. "$P .corpus-compact .corpus-name{font-size:1em;font-weight:600;line-height:1.35}"
+				. "$P .corpus-compact .corpus-name a{color:var(--cs);text-decoration:none}"
+				. "$P .corpus-compact .corpus-name a:hover{color:var(--ca)}"
+				. "$P .corpus-compact .corpus-facts{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:.2em .9em;font-size:.82em;color:var(--cm)}"
+				. "$P .corpus-compact .corpus-langs,$P .corpus-compact .corpus-tags{display:inline-flex;flex-wrap:wrap;gap:.3em}"
+				. "$P .corpus-compact .corpus-lang{font-size:1em;padding:0 .5em}"
+				. "$P .corpus-compact .corpus-tag{font-size:1em;padding:0 .45em}"
+				. "$P .corpus-compact details.corpus-details{font-size:.85em;color:var(--cm)}"
+				. "$P .corpus-compact details.corpus-details>summary{display:flex;gap:.4em;cursor:pointer;list-style:none}"
+				. "$P .corpus-compact details.corpus-details>summary::-webkit-details-marker{display:none}"
+				. "$P .corpus-compact details.corpus-details>summary::before{content:'\\25B8';flex-shrink:0;color:var(--ca)}"
+				. "$P .corpus-compact details.corpus-details[open]>summary::before{content:'\\25BE'}"
+				. "$P .corpus-compact summary .corpus-description{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+				. "$P .corpus-compact details[open] summary .corpus-description{display:none}"
+				. "$P .corpus-compact details[open]>summary::after{content:attr(title);font-style:italic}"
+				. "$P .corpus-compact .corpus-details-body{display:flex;flex-direction:column;gap:.4em;margin:.3em 0 .4em 1.1em;color:var(--ct)}"
+				. "$P .corpus-compact .corpus-details-body p{margin:0}"
+				. "$P .corpus-compact p.corpus-more-facts{display:flex;flex-wrap:wrap;gap:.2em 1.2em}"
+				. "$P .corpus-compact p.corpus-other-tags{display:flex;flex-wrap:wrap;gap:.3em}"
+				. "$P .corpus-compact p.corpus-links{flex-shrink:0;align-self:flex-start;margin-top:.15em}"
+				. "$P .corpus-compact .corpus-links a{min-height:1.9em;padding:0 .8em;font-size:.85em}"
+				. "$P .corpus-compact .corpus-links a.corpus-more{padding:0 .3em}"
+				. "$P .corpus-pager{display:flex;flex-wrap:wrap;gap:.35em;align-items:center;margin:1.2em 0;font-size:.9em}"
+				. "$P .corpus-pager a,$P .corpus-pager b{padding:.25em .65em;border:1px solid var(--cb);border-radius:6px;text-decoration:none;color:var(--ct)}"
+				. "$P .corpus-pager a:hover{border-color:var(--ca);color:var(--ca)}"
+				. "$P .corpus-pager b{border-color:var(--ca);color:var(--ca)}"
+				. "$P .corpus-gap{color:var(--cm)}"
 				. "$P .corpus-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}"
 				. "$P .corpuslist-footer{border-top:1px solid var(--cb);padding-top:1em;color:var(--cm);font-size:.9em}"
 				. '</style>';
@@ -1731,10 +1853,21 @@
 		elseif ( $tableSetting === 'cards' ) $asTable = false;
 		else $asTable = $total > ( ctype_digit( $tableSetting ) && (int) $tableSetting > 0 ? (int) $tableSetting : 12 );
 		$layoutAsked = isset( $_GET['layout'] ) ? (string) $_GET['layout'] : '';
+		// Cards only for a small list: above <flexicorp corpuslist_cards_max="36"/> corpora (what is listed
+		// now, so a search that narrows the list down can show cards again) always the catalogue view,
+		// whatever the setting or &layout= ask, and no switch to cards.
+		$cardsMaxSetting = function_exists( 'getset' ) ? trim( (string) getset( 'flexicorp/corpuslist_cards_max', '' ) ) : '';
+		$cardsMax = ctype_digit( $cardsMaxSetting ) && (int) $cardsMaxSetting > 0 ? (int) $cardsMaxSetting : 36;
+		$cardsAllowed = $total <= $cardsMax;
 		// the order: by name (as FQS gives them), &sort=size (largest first) or &sort=recent (latest
 		// registered first, where FQS gives the date); what has no size or date last
 		$sortAsked = isset( $_GET['sort'] ) && in_array( $_GET['sort'], array( 'size', 'recent' ), true ) ? (string) $_GET['sort'] : '';
 		if ( $layoutAsked === 'table' || $layoutAsked === 'cards' ) $asTable = ( $layoutAsked === 'table' );
+		if ( ! $cardsAllowed ) $asTable = true;
+		// the catalogue view a page at a time: <flexicorp corpuslist_page="50"/> corpora per page (&page=N)
+		$perPageSetting = function_exists( 'getset' ) ? trim( (string) getset( 'flexicorp/corpuslist_page', '' ) ) : '';
+		$perPage = ctype_digit( $perPageSetting ) && (int) $perPageSetting > 0 ? (int) $perPageSetting : 50;
+		$pageAsked = isset( $_GET['page'] ) && ctype_digit( (string) $_GET['page'] ) ? max( 1, (int) $_GET['page'] ) : 1;
 
 		// The filter state as a link: what is selected now, with one facet (GID:VALUE) or interface
 		// switched on or off; every view has its own URL (as the LINDAT repository's browse pages)
@@ -1789,7 +1922,7 @@
 					. ( $allVersions ? '{%only the latest versions}' : '{%also earlier versions}' ) . '</a>';
 			}
 		}
-		if ( $total > 1 || $filtering ) {   // (while filtering, $total counts only the matches)
+		if ( ( $total > 1 || $filtering ) && $cardsAllowed ) {   // (while filtering, $total counts only the matches)
 			$bits[] = "<a class='corpus-layout' href='" . htmlspecialchars( $stateUrl( '', null, $asTable ? 'cards' : 'table' ), ENT_QUOTES, 'UTF-8' ) . "'>"
 				. ( $asTable ? '{%show as cards}' : '{%show as a list}' ) . '</a>';
 		}
@@ -1893,7 +2026,11 @@
 				$maintext .= "<div class='corpusbrowse'><aside class='corpusfacets'>" . tt_fqs_facet_sidebar( $facetDict, $selectedFacets, $total, $stateUrl,
 					$showInterface ? $ifaceKinds : array(), $iface ) . '</aside><section>';
 				$n = count( $listRows );
+				$pages = max( 1, (int) ceil( $n / $perPage ) );
+				$page = min( $pageAsked, $pages );
+				$from = ( $page - 1 ) * $perPage;
 				$maintext .= '<p class="corpus-count"><b>' . $n . '</b> ' . ( $n == 1 ? '{%corpus}' : '{%corpora}' )
+					. ( $pages > 1 ? ' <span class="corpus-n">(' . ( $from + 1 ) . '–' . min( $n, $from + $perPage ) . ')</span>' : '' )
 					. ( $filtering ? " · <a href='" . htmlspecialchars( 'index.php?action=' . rawurlencode( (string) $action ) . ( $layoutAsked !== '' ? '&layout=' . rawurlencode( $layoutAsked ) : '' ), ENT_QUOTES, 'UTF-8' ) . "'>{%all corpora}</a>" : '' );
 				if ( $n > 1 ) {
 					$sortLink = function ( $key, $label ) use ( $sortAsked, $stateUrl ) {
@@ -1906,12 +2043,34 @@
 						. ( $dated ? ' · ' . $sortLink( 'recent', '{%recent}' ) : '' ) . '</span>';
 				}
 				$maintext .= '</p>';
-				$maintext .= "<ul class='corpusentries'>\n";
+				// a long list: one compact row per corpus (name, languages and figures on a line, the
+				// description on one line, all of it on hover)
+				$compact = $n > $cardsMax;
+				$maintext .= "<ul class='corpusentries" . ( $compact ? ' corpus-compact' : '' ) . "'>\n";
+				foreach ( array_slice( $listRows, $from, $perPage ) as $corp ) {
+					$maintext .= tt_fqs_render_corpus_entry( $corp, $showInterface, $compact );
+				}
 				foreach ( $listRows as $corp ) {
-					$maintext .= tt_fqs_render_corpus_entry( $corp, $showInterface );
 					if ( tt_fqs_corpus_is_current_project( $corp ) ) $havethiscorpus = true;
 				}
-				$maintext .= "</ul></section></div>\n";
+				$maintext .= "</ul>\n";
+				if ( $pages > 1 ) {
+					// the pages: the first, the last, and two on either side of this one
+					$pageUrl = function ( $p ) use ( $stateUrl ) { return $stateUrl() . ( $p > 1 ? '&page=' . $p : '' ); };
+					$nav = array();
+					if ( $page > 1 ) $nav[] = "<a href='" . htmlspecialchars( $pageUrl( $page - 1 ), ENT_QUOTES, 'UTF-8' ) . "' rel='prev'>‹ {%previous}</a>";
+					$last = 0;
+					for ( $p = 1; $p <= $pages; $p++ ) {
+						if ( $p !== 1 && $p !== $pages && abs( $p - $page ) > 2 ) continue;
+						if ( $last && $p > $last + 1 ) $nav[] = '<span class="corpus-gap">…</span>';
+						$nav[] = $p === $page ? '<b>' . $p . '</b>'
+							: "<a href='" . htmlspecialchars( $pageUrl( $p ), ENT_QUOTES, 'UTF-8' ) . "'>" . $p . '</a>';
+						$last = $p;
+					}
+					if ( $page < $pages ) $nav[] = "<a href='" . htmlspecialchars( $pageUrl( $page + 1 ), ENT_QUOTES, 'UTF-8' ) . "' rel='next'>{%next} ›</a>";
+					$maintext .= '<nav class="corpus-pager" aria-label="{%Pages}">' . implode( ' ', $nav ) . '</nav>';
+				}
+				$maintext .= "</section></div>\n";
 			} else {
 				$maintext .= "<ul class='corpuslist'>\n";
 				foreach ( $listRows as $corp ) {
