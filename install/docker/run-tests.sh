@@ -34,10 +34,10 @@ snapshot() {   # repo out: commit the working tree (in a temporary index) and bu
 }
 
 echo "Bundling sources"
-snapshot "$FLEXI" bundles/flexicorp.bundle
+snapshot "$FLEXI" "$HERE/bundles/flexicorp.bundle"
 [ -d "$PANDO_SRC/.git" ] || { echo "pando checkout not found at $PANDO_SRC (set PANDO_SRC)"; exit 1; }
-snapshot "$PANDO_SRC" bundles/pando.bundle
-if [ -n "${TEITOK_SRC:-}" ]; then snapshot "$TEITOK_SRC" bundles/TEITOK.bundle; fi
+snapshot "$PANDO_SRC" "$HERE/bundles/pando.bundle"
+if [ -n "${TEITOK_SRC:-}" ]; then snapshot "$TEITOK_SRC" "$HERE/bundles/TEITOK.bundle"; fi
 
 # (bash 3.2 on macOS: no mapfile, no associative arrays)
 if [ $# -gt 0 ]; then services="$*"; else services=$(docker compose config --services); fi

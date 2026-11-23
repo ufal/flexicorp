@@ -7,6 +7,8 @@
 # entrypoint starts the services and runs check-stack.pl; the container stays up
 # so you can open TEITOK at http://localhost:<port>/teitok/ (admin: /teitok/shared/, admin@example.org / teitok).
 x-test: &test
+  # entrypoint, not only CMD: `run --rm <service> check` then passes `check` to the script
+  entrypoint: ["/usr/local/sbin/teitok-test-entrypoint"]
   build: &build
     context: .
     dockerfile: Dockerfile
