@@ -18,6 +18,7 @@ require_once __DIR__ . '/fc_public_state.php';   // no server paths for non-admi
 require_once __DIR__ . '/fc_pando_run.php';   // pando's route and languages (tt_fc_pando_languages)
 require_once __DIR__ . '/fc_fqs_warm.php';
 require_once __DIR__ . '/fc_fqs_catalog.php';
+require_once __DIR__ . '/fc_facsexport.php';   // facsimile cut-out export: caption facts, crops of other sites' images
 // custom layers: `my-<attribute>` in queries and fields is the user's own labels (custom_layers_names.php)
 if ( is_file( __DIR__ . '/custom_layers_names.php' ) ) {
 	require_once __DIR__ . '/custom_layers_names.php';
@@ -5748,6 +5749,8 @@ if ( is_file( __DIR__ . '/custom_layers_names.php' ) ) {
 	tt_flexicorp_ensure_session();
 	$actionName = tt_flexicorp_current_action();
 	$isAdmin = isset($user['permissions']) && $user['permissions'] === 'admin';
+	// Facsimile cut-out export (fc_facsexport.php): caption facts, crops of other sites' images
+	if ( isset( $_REQUEST['ajax'] ) && (string) $_REQUEST['ajax'] === '1' && tt_fc_facsexport_serve( $projectRoot ) ) exit;
 	$debugMode = isset($_GET['debug']) && (string)$_GET['debug'] === '1';
 	$GLOBALS['tt_flexicorp_debug_append'] = array();
 	// Fast path for selection persistence: avoid backend probes and heavy bootstrap.
@@ -8322,7 +8325,7 @@ if ( is_file( __DIR__ . '/custom_layers_names.php' ) ) {
 	// Parts of the root component (fc_<id>.js: FLEXICORP_CORE_PARTS in flexicorp.js, FLEXICORP_FREQS_PARTS in
 	// flexicorp_freqs.js): load before flexicorp.js.
 	$fcCoreParts = array(
-		'viewstate', 'backend', 'statsrouting', 'kwicview', 'requests', 'highlight', 'querystore', 'documents', 'hitdetail', 'hits', 'fqswarm', 'multiedit', 'corpuscontext',
+		'viewstate', 'backend', 'statsrouting', 'kwicview', 'requests', 'highlight', 'querystore', 'documents', 'hitdetail', 'hits', 'fqswarm', 'multiedit', 'corpuscontext', 'facsexport',
 		'stats_fields', 'scope', 'stats_corpus', 'stats_freq', 'stats_tabs', 'stats_coll', 'stats_other', 'stats_values', 'stats_freqviz', 'stats_dispersion', 'stats_freqhits', 'stats_svgexport',
 	);
 	// Libraries the parts use (window.ttFlexicorp*): loaded first.

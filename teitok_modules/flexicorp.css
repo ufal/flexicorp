@@ -1546,21 +1546,101 @@ button.flexicorp-search-change-link {
 	background-color: #f7f7f7;
 }
 
-.flexicorp-facs-cutout-highlight {
+/* emphasis over the crop (veil with holes, or boxes): fc_facsexport.js */
+.flexicorp-facs-cutout-emph {
 	position: absolute;
-	border: 2px solid rgba(255, 193, 7, 0.95);
-	background: rgba(255, 193, 7, 0.16);
-	box-sizing: border-box;
+	inset: 0;
 	pointer-events: none;
+}
+
+/* export controls under the crop: a download and a toggle; the options open below them */
+.flexicorp-facs-export {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.45rem;
+}
+
+.flexicorp-facs-export-opts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem 1rem;
+	font-size: 0.85rem;
+}
+
+.flexicorp-facs-export-opt {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	margin: 0;
+	font-weight: 400;
+}
+
+.flexicorp-facs-export-opt select {
+	width: auto;
+	font-size: 0.85rem;
+	padding: 0.1rem 0.3rem;
+}
+
+.flexicorp-facs-export-caption {
+	width: 100%;
+	box-sizing: border-box;
+	font-size: 0.8rem;
+	line-height: 1.35;
+	font-family: inherit;
+	padding: 0.35rem 0.45rem;
+	border: 1px solid #d0d7de;
+	border-radius: 6px;
+	resize: vertical;
+}
+
+.flexicorp-facs-export-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem;
+}
+
+.flexicorp-facs-export-toggle--on {
+	background: #e3edff;
+	border-color: #2a6ebb;
+}
+
+.flexicorp-facs-export-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 0.45rem;
+	padding: 0.5rem;
+	border: 1px solid #e5e7eb;
+	border-radius: 6px;
+	background: #fafbfc;
+}
+
+.flexicorp-facs-export-panel[hidden] {
+	display: none;
+}
+
+.flexicorp-facs-export-status {
+	font-size: 0.85rem;
+	color: #656d76;
+}
+
+.flexicorp-facs-export-adminnote {
+	font-size: 0.8rem;
+	color: #8a5a00;
 }
 
 .flexicorp-facs-cutout-meta {
 	margin-top: 0.5rem;
 	display: flex;
-	justify-content: flex-end;
+	justify-content: space-between;
+	align-items: flex-start;
+	gap: 0.75rem;
 }
 
 .flexicorp-facs-cutout-fullview {
+	white-space: nowrap;
 	font-size: 0.85rem;
 	color: #0b5ed7;
 	text-decoration: none;

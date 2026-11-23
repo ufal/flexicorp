@@ -14,6 +14,7 @@ window.ttFlexicorpCoreParts.hitdetail = function () {
 	 */
 	const _fcRaw = (o) => (o && typeof window !== 'undefined' && window.Alpine && typeof window.Alpine.raw === 'function') ? window.Alpine.raw(o) : o;
 	const _fcSentenceIdMemo = new WeakMap();
+	const _fcSentenceIdBusy = new WeakSet();
 	return {
 		/** True if string looks like tt-cwb-ridx input (path, tabs, numbers, token id) rather than XML. */
 		isRidxStyleContext(str) {
@@ -661,7 +662,20 @@ window.ttFlexicorpCoreParts.hitdetail = function () {
 				const m = _fcSentenceIdMemo.get(rawHit);
 				if (m && m.key === memoKey) return m.value;
 			}
-			const value = this._getHitSentenceIdForNavigationUncached(hit);
+			// Re-entrancy guard: the lookup below can come back here for the same hit (a hit without XML
+			// fragment: ...FromXmlAncestorsOfMatch -> getHitContext -> getPlainContextPartsFromHit ->
+			// hitIsSentenceAligned -> getHitSentenceIdForNavigation), which overflowed the stack in XML
+			// context. The inner call answers '' (no id known yet); only the outer result is memoized.
+			if (rawHit) {
+				if (_fcSentenceIdBusy.has(rawHit)) return '';
+				_fcSentenceIdBusy.add(rawHit);
+			}
+			let value;
+			try {
+				value = this._getHitSentenceIdForNavigationUncached(hit);
+			} finally {
+				if (rawHit) _fcSentenceIdBusy.delete(rawHit);
+			}
 			if (rawHit) _fcSentenceIdMemo.set(rawHit, { key: memoKey, value });
 			return value;
 		},
@@ -1642,6 +1656,8 @@ window.ttFlexicorpCoreParts.hitdetail = function () {
 					return;
 				}
 				if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+				// arrows in the export controls (fc_facsexport.js) stay theirs
+				if (e.target && e.target.closest && e.target.closest('textarea, select, input')) return;
 				if (!nav || !Array.isArray(nav.hits) || !nav.hits.length) return;
 				e.preventDefault();
 				e.stopPropagation();
@@ -2103,6 +2119,7 @@ window.ttFlexicorpCoreParts.hitdetail = function () {
 				});
 				const closeBtn = overlay.querySelector('.flexicorp-facs-cutout-close');
 				if (closeBtn) closeBtn.addEventListener('click', () => this._closeFacsCutoutModal());
+				if (typeof this.facsExportMount === 'function') this.facsExportMount(overlay);
 			}
 
 			// Set full view link (still TEITOK-managed).
@@ -2186,73 +2203,27 @@ window.ttFlexicorpCoreParts.hitdetail = function () {
 			console.log('[flexicorp] facs cutout image URL', imgUrl);
 
 			const img = new Image();
+			// the hit this cut-out shows (for the caption)
+			const navHit = navHits[navIdx] && String(navHits[navIdx].doc_id || '') === cidTrim ? navHits[navIdx] : null;
+			let rects = [];
+			if (typeof highlightsJson === 'string' && highlightsJson.trim()) {
+				try {
+					const parsed = JSON.parse(highlightsJson);
+					if (Array.isArray(parsed)) rects = parsed;
+				} catch (_) {
+					rects = [];
+				}
+			}
+			rects = rects
+				.filter((r) => Array.isArray(r) && r.length >= 4)
+				.map((r) => r.slice(0, 4).map(Number))
+				.filter((r) => r.every((n) => Number.isFinite(n)) && r[2] > r[0] && r[3] > r[1]);
+			const seq = (this._facsCutoutSeq = (this._facsCutoutSeq || 0) + 1);
 			img.onload = () => {
-				// eslint-disable-next-line no-console
-				console.log('[flexicorp] facs cutout image loaded');
-				// Choose a scale that fits bbox into the modal while keeping bbox framing correct.
-				const maxW = 720;
-				const maxH = 560;
-				const imgScaleW = maxW / bw;
-				const imgScaleH = maxH / bh;
-				const imgscale = Math.max(0.05, Math.min(imgScaleW, imgScaleH));
-
-				const cutW = bw * imgscale;
-				const cutH = bh * imgscale;
-				const bgW = img.naturalWidth * imgscale;
-				const bgH = img.naturalHeight * imgscale;
-
-				const cutEl = overlay.querySelector('.flexicorp-facs-cutout-stage');
-				if (!cutEl) return;
-				cutEl.innerHTML = '';
-				cutEl.style.position = 'relative';
-				cutEl.style.overflow = 'hidden';
-				cutEl.style.backgroundImage = `url(${imgUrl})`;
-				cutEl.style.backgroundRepeat = 'no-repeat';
-				cutEl.style.backgroundSize = `${bgW}px ${bgH}px`;
-				cutEl.style.backgroundPosition = `-${x1 * imgscale}px -${y1 * imgscale}px`;
-				cutEl.style.width = `${cutW}px`;
-				cutEl.style.height = `${cutH}px`;
-
-				// Center the crop stage.
-				cutEl.style.margin = '0 auto';
-				cutEl.style.display = 'block';
-
-				// Optional: highlight matched tokens inside the line crop.
-				let rects = [];
-				if (typeof highlightsJson === 'string' && highlightsJson.trim()) {
-					try {
-						const parsed = JSON.parse(highlightsJson);
-						if (Array.isArray(parsed)) rects = parsed;
-					} catch (_) {
-						rects = [];
-					}
-				}
-				if (rects.length) {
-					for (const rect of rects) {
-						if (!Array.isArray(rect) || rect.length < 4) continue;
-						const rx1 = Number(rect[0]);
-						const ry1 = Number(rect[1]);
-						const rx2 = Number(rect[2]);
-						const ry2 = Number(rect[3]);
-						if (![rx1, ry1, rx2, ry2].every((n) => Number.isFinite(n))) continue;
-						const rhw = rx2 - rx1;
-						const rhh = ry2 - ry1;
-						if (rhw <= 0 || rhh <= 0) continue;
-
-						const left = (rx1 - x1) * imgscale;
-						const top = (ry1 - y1) * imgscale;
-						const w = rhw * imgscale;
-						const h = rhh * imgscale;
-
-						const hl = document.createElement('div');
-						hl.className = 'flexicorp-facs-cutout-highlight';
-						hl.style.left = `${left}px`;
-						hl.style.top = `${top}px`;
-						hl.style.width = `${w}px`;
-						hl.style.height = `${h}px`;
-						cutEl.appendChild(hl);
-					}
-				}
+				if (seq !== this._facsCutoutSeq) return; // a later hit was opened meanwhile
+				// drawn (and exported) with the chosen context and emphasis: fc_facsexport.js
+				const matchIds = navHit ? this.getHitMatchIds(navHit).map(String) : [];
+				this.facsExportShow({ cid: cidTrim, facs: facsRaw, imgUrl, img, bbox, rects, jumpTok, matchIds, hit: navHit });
 			};
 			img.onerror = () => {
 				// On failure, still show the regular facsview so user is not blocked.
@@ -2271,6 +2242,7 @@ window.ttFlexicorpCoreParts.hitdetail = function () {
 
 		_closeFacsCutoutModal() {
 			this._removeFacsCutoutKeyListener();
+			if (typeof this._facsExportClose === 'function') this._facsExportClose();
 			this._facsCutoutNav = null;
 			const overlay = document.getElementById('flexicorp-facs-cutout-overlay');
 			if (!overlay) return;
