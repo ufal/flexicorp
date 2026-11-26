@@ -37,6 +37,7 @@
 #                         passed on to install-stack.pl (flexicorp/install/install-stack.pl)
 #   --channel stable|edge passed on too: released versions (the default for a new
 #                         installation) or the newest commits (test servers)
+#   --edge-branch NAME    passed on too: the branch edge follows (default main)
 #   --check               only check the installation (check-stack.pl)
 #
 # On a machine where TEITOK is already installed (by this script or another way),
@@ -217,6 +218,15 @@ sub stack_args {
 # a released one too; '' when the repository has none
 sub flexicorp_stable {
 	return system( 'git ls-remote --exit-code --heads ' . q_( $o{'flexicorp-repo'} ) . ' stable >/dev/null 2>&1' ) == 0 ? 'stable' : '';
+}
+# the branch the edge channel follows (--edge-branch, passed on to install-stack.pl; default main):
+# a clone names it, since GitHub's default branch may be `stable`
+sub edge_branch {
+	for my $i ( 0 .. $#ARGV ) {
+		return $1 if $ARGV[$i] =~ /^--edge-branch=(.+)$/;
+		return $ARGV[ $i + 1 ] if $ARGV[$i] eq '--edge-branch' && defined $ARGV[ $i + 1 ];
+	}
+	return 'main';
 }
 # --channel edge passed on for install-stack.pl
 sub channel_edge {
@@ -407,7 +417,11 @@ write_services_script($ws) if !$MAC && !-d '/run/systemd/system';
 my $fx = "$git/flexicorp";
 if ( !-d $fx ) {
 	my @ref = $o{'flexicorp-ref'} ne '' ? ( '-b', $o{'flexicorp-ref'} ) : ();
-	sh( "cd " . q_($git) . " && sudo -u $gituser -H git clone -q @ref " . q_( $o{'flexicorp-repo'} ) . " flexicorp" )
+	# edge: its branch by name (not the remote's default, which may be `stable`)
+	my @edge = ( !@ref && channel_edge()
+		&& system( 'git ls-remote --exit-code --heads ' . q_( $o{'flexicorp-repo'} ) . ' ' . q_( edge_branch() ) . ' >/dev/null 2>&1' ) == 0 )
+		? ( '-b', q_( edge_branch() ) ) : ();
+	sh( "cd " . q_($git) . " && sudo -u $gituser -H git clone -q @ref @edge " . q_( $o{'flexicorp-repo'} ) . " flexicorp" )
 		or print "!!!! Cloning flexicorp failed (is $git writable for $gituser?); see $LOG\n";
 	# a new installation is on the stable channel unless told otherwise: start from the released
 	# installer (detached, as install-stack.pl keeps it; a local `stable` branch would be followed

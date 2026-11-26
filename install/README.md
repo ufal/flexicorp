@@ -57,14 +57,14 @@ passed along: `sudo --preserve-env=SSH_AUTH_SOCK perl …/install-stack.pl`):
 | Channel | What it installs | For |
 |---|---|---|
 | `stable` | released versions: each repository's `stable` branch (flexicorp, pando, fqs, flexencoder), checked out detached, so a rollback that moves it back is followed too | production servers; the default for a first install |
-| `edge` | the newest commits: every checkout follows its branch (`git pull --ff-only`); a checkout a stable run left on `stable` goes back to the default branch | test servers and development machines |
+| `edge` | the newest commits: every checkout follows the edge branch, `main` (`--edge-branch` names another; `git pull --ff-only`). It is named, not taken from GitHub's default branch, which may be `stable`: a fresh clone, a checkout a stable run left on `stable` and one on `main`/`master` go to it; a checkout on a branch of its own keeps following that one | test servers and development machines |
 
 `--channel stable|edge` sets it; it is kept (`/usr/local/share/teitok-stack/channel`), so later
 runs and the nightly `--cron` run stay on it. An installation from before channels existed
 stays on `edge` until told otherwise. `--pando-ref REF` (and `--flexicorp-ref`, `--fqs-ref`,
 `--flexencoder-ref`) puts one component on a branch, tag or commit in either channel, e.g. the
 newest pando on an otherwise stable stack; it is kept too, and `--pando-ref ''` clears it.
-`--detect` prints the channel and the kept refs; the manifest records where each checkout
+`--edge-branch NAME` is kept the same way. `--detect` prints the channel and the kept refs; the manifest records where each checkout
 stood (`checkouts`). TEITOK itself is pulled in both channels.
 
 A release moves a repository's `stable` branch to its new tag (`git push origin v0.3.1:stable`);
