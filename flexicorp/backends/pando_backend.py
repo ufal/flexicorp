@@ -33,11 +33,11 @@ class PandoBackend(CorpusBackend):
         return {
             "id": self.name,
             "label": "pando",
-            "supported_query_languages": ["clickcql"],
+            "supported_query_languages": ["pando-cql", "cwb-cql", "manatee-cql", "pmltq"],
             "supported_corpus_formats": ["pando"],
-            "default_query_language": "clickcql",
+            "default_query_language": "pando-cql",
             "default_corpus_format": "pando",
-            "default_selection_reason": "Tree-aware Pando engine (ClickCQL over dependencies).",
+            "default_selection_reason": "Tree-aware Pando engine (Pando CQL, with dependency relations).",
         }
 
     def capabilities(self) -> Dict[str, bool]:

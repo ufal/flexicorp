@@ -5099,9 +5099,9 @@ if ( is_file( __DIR__ . '/custom_layers_names.php' ) ) {
 				$doneResult['descriptor'] = array(
 					'id' => 'pando',
 					'label' => 'pando',
-					'supported_query_languages' => array('clickcql'),
+					'supported_query_languages' => array('pando-cql', 'cwb-cql', 'manatee-cql', 'pmltq'),
 					'supported_corpus_formats' => array('pando'),
-					'default_query_language' => 'clickcql',
+					'default_query_language' => 'pando-cql',
 					'default_corpus_format' => 'pando',
 				);
 

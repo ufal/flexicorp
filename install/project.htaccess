@@ -1,0 +1,29 @@
+# Access rules for a TEITOK project, written by flexicorp's create-project.pl.
+#
+# Browsers only need index.php (every page, search and download goes through it), the static
+# files in Resources/ and Scripts/ (CSS, JS, images, fonts) and the media folders (facsimile
+# images, audio, video, PDFs). Everything else in the project stays unreachable over HTTP:
+# xmlfiles/, the indexes (pando/, xidx/, cqp/, manatee/), Resources/settings.xml and
+# userlist.xml, Sources/, backups/, tmp/, Originals/, ...
+#
+# Apache 2.4 syntax (no mod_access_compat needed). Folders TEITOK creates later are covered too:
+# the rules match by path, not by a file in each folder.
+Require all denied
+
+<Files "index.php">
+	Require all granted
+</Files>
+
+# the project's own URL (served by index.php), and paths that do not exist: TEITOK's rewrite sends
+# those to index.php, but Apache checks access before an .htaccess rewrite runs
+<If "%{REQUEST_FILENAME} =~ m#/__PROJECT__/?$# || ! -e %{REQUEST_FILENAME}">
+	Require all granted
+</If>
+
+<If "%{REQUEST_FILENAME} =~ m#/(Resources|Scripts)/[^/]+\.(css|js|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|otf)$#">
+	Require all granted
+</If>
+
+<If "%{REQUEST_FILENAME} =~ m#/(Facsimile|Audio|Video|Images|Thumbnails|PDF)/#">
+	Require all granted
+</If>

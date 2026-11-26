@@ -26,7 +26,10 @@
 #
 # Like TEITOK's "Create new project" (shared admin): index.php from the TEITOK
 # checkout, Resources/settings.xml from the shared project's defaultsettings.xml,
-# a home page, and an entry in the shared project's corpus list.
+# a home page, and an entry in the shared project's corpus list. Search is flexicorp's page
+# (menu item "Search", Pando as its engine). The project's .htaccess (project.htaccess) lets
+# browsers reach only index.php, the static files in Resources/ and Scripts/ and the media
+# folders (Facsimile/, Audio/, Video/, Images/, Thumbnails/, PDF/); needs AllowOverride All.
 use strict;
 use warnings;
 use File::Basename qw(dirname basename);
@@ -89,6 +92,7 @@ if ( $o{demo} ) {
 # ── the project folder ───────────────────────────────────────────────────────
 make_path( "$dir/Resources", "$dir/Pages", "$dir/xmlfiles", "$dir/tmp" );
 copy( "$tt/projects/default-shared/index.php", "$dir/index.php" ) or die "cannot copy index.php from $tt/projects/default-shared: $!\n";
+protect_project();
 
 my $base = read_file("$shared/Resources/defaultsettings.xml") || read_file("$tt/projects/default-shared/Resources/defaultsettings.xml");
 die "create-project.pl: no defaultsettings.xml in the shared project or TEITOK\n" unless $base;
@@ -97,6 +101,10 @@ my $set = $base;
 $set =~ s{(<base\b[^>]*\bfoldername=")[^"]*}{$1$name};
 $set =~ s{(<title\b[^>]*\bdisplay=")[^"]*}{$1 . xe($title)}e;
 $set =~ s{(<cqp\b[^>]*\bcorpus=")[^"]*}{$1$corp};
+# search is flexicorp's page (Pando as its engine), not TEITOK's CQP page: the cqp menu entry goes
+$set =~ s{<item key="cqp"[^>]*/>}{<item key="flexicorp" display="Search"/>} or $set =~ s{(<menu\b[^>]*>\s*<itemlist>)}{$1\n\t\t\t<item key="flexicorp" display="Search"/>}
+	unless $set =~ /<item key="flexicorp"/;
+$set =~ s{</ttsettings>}{\t<flexicorp backend="pando"/>\n</ttsettings>} unless $set =~ /<flexicorp\b/;
 
 my $ud_cqp = <<'X';
 	<!-- UD annotation (demo corpus): searchable token attributes, sentences as stand-off <s sameAs> -->
@@ -141,9 +149,6 @@ if ( $o{demo} ) {
 	( my $c = $ud_cqp ) =~ s/__CORP__/$corp/;
 	$set =~ s{\s*<!--[^>]*CQP corpus[^>]*-->\s*<cqp\b.*?</cqp>}{\n$c}s or $set =~ s{<cqp\b.*?</cqp>}{$c}s;
 	$set =~ s{<xmlfile\b.*?</xmlfile>}{$ud_xmlfile}s;
-	# a search menu entry for flexicorp, Pando as its default engine
-	$set =~ s{(<item key="cqp"[^>]*/>)}{$1\n\t\t\t<item key="flexicorp" display="Search (flexicorp)"/>};
-	$set =~ s{</ttsettings>}{\t<flexicorp backend="pando"/>\n</ttsettings>} unless $set =~ /<flexicorp\b/;
 }
 write_file( "$dir/Resources/settings.xml", $set );
 
@@ -264,6 +269,7 @@ exit 0;
 sub site_project {
 	make_path( "$dir/Resources", "$dir/Pages", "$dir/Sources" );
 	copy( "$tt/projects/default-shared/index.php", "$dir/index.php" ) or die "cannot copy index.php from $tt/projects/default-shared: $!\n";
+	protect_project();
 	my $t = xe($title);
 	my $about = !$o{'no-about'};
 	my $aboutitem = $about ? qq(\n\t\t\t<item key="about" display="About"/>) : '';
@@ -351,6 +357,15 @@ PHP
 	}
 	print "Open http://127.0.0.1" . ( $root =~ m{/teitok$} ? '/teitok/' : "/$name/" ) . "\n";
 	exit 0;
+}
+
+# ── no direct web access to the project's files but index.php, static files and media ──
+# (project.htaccess: XML, indexes, settings.xml, userlist.xml, tmp/, backups/ ... give 403)
+sub protect_project {
+	my $t = read_file("$HERE/project.htaccess") or die "create-project.pl: $HERE/project.htaccess is missing\n";
+	$t =~ s/__PROJECT__/$name/g;
+	write_file( "$dir/.htaccess", $t );
+	chmod 0644, "$dir/.htaccess";
 }
 
 # ── register an indexed project in FQS (what fqs.php's "Register this corpus" does) ──
