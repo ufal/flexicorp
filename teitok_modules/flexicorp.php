@@ -33,6 +33,11 @@ if ( is_file( __DIR__ . '/custom_layers_names.php' ) ) {
 		$maintext .= tt_fc_stack_check_page( tt_fc_env_project_root(), (string) ( $_REQUEST['check_query'] ?? '' ) );
 		return;
 	}
+	// a document's sound file from its teiHeader only, for the hits' sound button (fc_media.php)
+	if ( (string) ( $_REQUEST['act'] ?? '' ) === 'media' ) {
+		require_once __DIR__ . '/fc_media.php';
+		tt_fc_media_send( tt_fc_env_project_root() );
+	}
 	// wider context around a position from the local index, when FQS does not serve the corpus (fc_context.php)
 	if ( (string) ( $_REQUEST['act'] ?? '' ) === 'context' ) {
 		require_once __DIR__ . '/fc_context.php';

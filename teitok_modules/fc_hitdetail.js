@@ -742,8 +742,10 @@ window.ttFlexicorpCoreParts.hitdetail = function () {
 						(n) => n && n.getAttribute && (idSet.size ? idSet.has(this.xmlElementId(n)) : true)
 					);
 					const walkSeeds = seeds.length ? seeds : this.xmlContextTokenElements(container);
+					// The times of the enclosing element (an utterance), as TEITOK's own search plays them: start
+					// above the token, whose own times (oral corpora time each word) are a fraction of a second.
 					for (const t of walkSeeds) {
-						let el = t;
+						let el = t.parentElement;
 						while (el && el !== container) {
 							const times = readTimes(el);
 							if (times) {
@@ -767,10 +769,13 @@ window.ttFlexicorpCoreParts.hitdetail = function () {
 							end = times.end;
 						}
 					}
-					// Match-span timing on tokens (oral corpora): first matched token @start, last @end.
-					if (start == null && end == null && seeds.length > 0) {
-						const firstTok = seeds[0];
-						const lastTok = seeds[seeds.length - 1];
+					// No timed element around the hit (a token-window context): the timed tokens shown, from the
+					// first one's @start to the last one's @end, so what is heard is the context that is read.
+					const timedToks = this.xmlContextTokenElements(container).filter((n) => n && n.getAttribute
+						&& n.getAttribute('start') !== null && n.getAttribute('end') !== null);
+					if (start == null && end == null && timedToks.length > 0) {
+						const firstTok = timedToks[0];
+						const lastTok = timedToks[timedToks.length - 1];
 						const sr = firstTok.getAttribute('start');
 						const er = lastTok.getAttribute('end');
 						if (sr !== null && er !== null && sr !== '' && er !== '') {
@@ -795,6 +800,25 @@ window.ttFlexicorpCoreParts.hitdetail = function () {
 						}
 					}
 
+					// The KWIC line alone, when the tokens are timed: the match with the tokens per side the
+					// line shows, from the first timed one's @start to the last timed one's @end.
+					let lineStart = null;
+					let lineEnd = null;
+					const allToks = this.xmlContextTokenElements(container);
+					const seedIdx = seeds.map((n) => allToks.indexOf(n)).filter((i) => i >= 0);
+					if (seedIdx.length) {
+						const w = typeof this.activeKwicWindowSize === 'function' ? this.activeKwicWindowSize() : 10;
+						const line = allToks.slice(Math.max(0, Math.min(...seedIdx) - w), Math.max(...seedIdx) + w + 1);
+						const first = line.find((n) => n.getAttribute('start') !== null && n.getAttribute('start') !== '');
+						const last = [...line].reverse().find((n) => n.getAttribute('end') !== null && n.getAttribute('end') !== '');
+						const ls = first ? Number(first.getAttribute('start')) : NaN;
+						const le = last ? Number(last.getAttribute('end')) : NaN;
+						if (Number.isFinite(ls) && Number.isFinite(le) && le > ls) {
+							lineStart = ls;
+							lineEnd = le;
+						}
+					}
+
 					const hasTimes = Number.isFinite(start) && Number.isFinite(end) && end >= start;
 					const hasUrl = typeof url === 'string' && url.trim() !== '';
 					if (hasUrl || hasTimes) {
@@ -802,6 +826,9 @@ window.ttFlexicorpCoreParts.hitdetail = function () {
 							url: hasUrl ? url.trim() : '',
 							start: hasTimes ? start : null,
 							end: hasTimes ? end : null,
+							// only when it is a different stretch from start–end (an utterance around it)
+							lineStart: lineStart !== null && (lineStart !== start || lineEnd !== end) ? lineStart : null,
+							lineEnd: lineStart !== null && (lineStart !== start || lineEnd !== end) ? lineEnd : null,
 						};
 					}
 				}
@@ -1600,8 +1627,35 @@ window.ttFlexicorpCoreParts.hitdetail = function () {
 			return false;
 		},
 
-		hasEyeCandy(hit) {
+		/**
+		 * The sound file for a hit whose own audio info has times but no URL: its document's, from the
+		 * header (act=media), asked once per document. '' when the document has none, null while it is
+		 * being asked (the button appears when the answer is there: docAudioUrls is reactive).
+		 */
+		hitAudioDocUrl(hit) {
+			const cid = String((hit && hit.doc_id) || '').trim();
+			if (!cid) return '';
+			const known = this.docAudioUrls ? this.docAudioUrls[cid] : undefined;
+			if (known !== undefined) return known;
+			if (!this._docAudioPending) this._docAudioPending = new Set();
+			if (!this._docAudioPending.has(cid)) {
+				this._docAudioPending.add(cid);
+				this.resolveDocAudioUrlFromTeitok(cid).finally(() => this._docAudioPending.delete(cid));
+			}
+			return null;
+		},
+
+		/** The audio info of a hit, or null when nothing can play (no times and no URL, or a document without sound). */
+		hitPlayableAudio(hit) {
 			const audio = this.getHitAudioInfo(hit);
+			if (!audio) return null;
+			if ((audio.url || '').trim()) return audio;
+			const docUrl = this.hitAudioDocUrl(hit);
+			return docUrl ? Object.assign({}, audio, { url: docUrl }) : null;
+		},
+
+		hasEyeCandy(hit) {
+			const audio = this.hitPlayableAudio(hit);
 			const dep = this.projectHasXml ? this.getHitDependencyTreeInfo(hit) : !!this.corpusTreeButtonHtml(hit);
 			const depAlign = this.getHitParallelDepalignInfo(hit);
 			const facs = this.getHitFacsimileInfo(hit);
@@ -1716,8 +1770,18 @@ window.ttFlexicorpCoreParts.hitdetail = function () {
 				bits.push(`<a class="flexicorp-eye-candy-btn" href="${this.escapeHtmlForAttr(url.toString())}" target="_blank" rel="noopener noreferrer" title="dependency tree">tree</a>`);
 			}
 
-			const audio = this.getHitAudioInfo(hit);
+			const audio = this.hitPlayableAudio(hit);
 			if (audio) {
+				// a second button for the KWIC line alone (timed tokens), beside the utterance
+				const lineBtn = (title) => {
+					if (audio.lineStart == null || audio.lineEnd == null) return '';
+					const ls = this.escapeHtmlForAttr(String(audio.lineStart));
+					const le = this.escapeHtmlForAttr(String(audio.lineEnd));
+					const u = this.escapeHtmlForAttr(encodeURIComponent((audio.url || '').trim()));
+					const cid = this.escapeHtmlForAttr(String((hit && hit.doc_id) || ''));
+					return `<button type="button" class="flexicorp-eye-candy-btn" title="${title}" ` +
+						`onclick="(window.flexicorpAppInstance && window.flexicorpAppInstance.playHitAudio) ? window.flexicorpAppInstance.playHitAudio(decodeURIComponent('${u}'),'${ls}','${le}', this, '${cid}') : null">line</button>`;
+				};
 				const mediaUrl = (audio.url || '').trim();
 				const start = audio.start != null ? String(audio.start) : '';
 				const end = audio.end != null ? String(audio.end) : '';
@@ -1750,6 +1814,8 @@ window.ttFlexicorpCoreParts.hitdetail = function () {
 							`onclick="(window.flexicorpAppInstance && window.flexicorpAppInstance.playHitAudio) ? window.flexicorpAppInstance.playHitAudio('','${safeStart}','${safeEnd}', this, '${safeCid}') : null">sound</button>`
 					);
 				}
+				const line = lineBtn('play this KWIC line only');
+				if (line) bits.push(line);
 			}
 
 			const facs = this.getHitFacsimileInfo(hit);
@@ -1795,94 +1861,31 @@ window.ttFlexicorpCoreParts.hitdetail = function () {
 			}
 		},
 
-		_extractRecordingUrlFromXmlOrHtmlText(txt) {
-			if (!txt || typeof txt !== 'string') return '';
-			const s = txt;
-			const tryPatterns = () => {
-				const patterns = [
-					/<recording[^>]*\surl\s*=\s*["']([^"']+)["']/i,
-					/<recording[^>]*\starget\s*=\s*["']([^"']+)["']/i,
-					/<media[^>]*\surl\s*=\s*["']([^"']+)["']/i,
-					/<audio[^>]*\ssrc\s*=\s*["']([^"']+)["']/i,
-					/<video[^>]*\ssrc\s*=\s*["']([^"']+)["']/i,
-				];
-				for (const p of patterns) {
-					const m = s.match(p);
-					if (m && m[1]) return m[1].trim();
-				}
-				return '';
-			};
-			const trimmed = s.trim();
-			if (trimmed.startsWith('<?xml') || /^<TEI[\s>]/i.test(trimmed) || /^<tei[\s>]/i.test(trimmed)) {
-				try {
-					const doc = new DOMParser().parseFromString(trimmed, 'application/xml');
-					if (!doc.querySelector('parsererror')) {
-						const pick = (el) => {
-							if (!el) return '';
-							return (
-								(el.getAttribute && el.getAttribute('url')) ||
-								(el.getAttribute && el.getAttribute('target')) ||
-								(el.getAttribute && el.getAttribute('src')) ||
-								''
-							).trim();
-						};
-						const rec = doc.querySelector('recording') || doc.getElementsByTagNameNS('*', 'recording')[0];
-						let u = pick(rec);
-						if (!u) {
-							const media = doc.querySelector('media') || doc.getElementsByTagNameNS('*', 'media')[0];
-							u = pick(media);
-						}
-						if (u) return u;
-					}
-				} catch (_) {
-					// fall through
-				}
-			}
-			let out = tryPatterns();
-			if (out) return out;
-			const loose = s.match(/https?:\/\/[^\s"'<>]+\.(?:mp3|wav|ogg|m4a|webm|aac)(?:\?[^\s"'<>]*)?/i);
-			return loose ? loose[0].trim() : '';
-		},
-
 		async resolveDocAudioUrlFromTeitok(cid) {
 			const k = String(cid || '').trim();
 			if (!k) return '';
 			if (!this._docAudioUrlCache) this._docAudioUrlCache = Object.create(null);
 			if (this._docAudioUrlCache[k] !== undefined) return this._docAudioUrlCache[k];
-			const buildUrls = () => {
-				const list = [];
-				const a = new URL('index.php', window.location.href);
-				a.searchParams.set('action', 'file');
-				a.searchParams.set('cid', k);
-				list.push(a.toString());
-				const b = new URL('index.php', window.location.href);
-				b.searchParams.set('action', 'file');
-				b.searchParams.set('cid', k);
-				b.searchParams.set('raw', '1');
-				list.push(b.toString());
-				const c = new URL('index.php', window.location.href);
-				c.searchParams.set('action', 'file');
-				c.searchParams.set('cid', k);
-				c.searchParams.set('format', 'xml');
-				list.push(c.toString());
-				return list;
-			};
-			for (const u of buildUrls()) {
-				try {
-					const r = await fetch(u, { credentials: 'same-origin' });
-					if (!r.ok) continue;
-					const txt = await r.text();
-					const raw = this._extractRecordingUrlFromXmlOrHtmlText(txt);
-					if (raw) {
-						const resolved = this._resolveMaybeRelativeMediaUrl(raw);
-						this._docAudioUrlCache[k] = resolved;
-						return resolved;
-					}
-				} catch (_) {
-					// try next candidate URL
+			// the server reads the document's teiHeader only (act=media, fc_media.php): never the whole
+			// document view, which is large, may not be open to the visitor, and has the file only in a script
+			try {
+				const u = new URL('index.php', window.location.href);
+				u.searchParams.set('action', 'flexicorp');
+				u.searchParams.set('act', 'media');
+				u.searchParams.set('cid', k);
+				const r = await fetch(u.toString(), { credentials: 'same-origin' });
+				const j = r.ok ? await r.json() : null;
+				if (j && j.ok && j.url) {
+					const resolved = this._resolveMaybeRelativeMediaUrl(String(j.url)) || String(j.url);
+					this._docAudioUrlCache[k] = resolved;
+					if (this.docAudioUrls) this.docAudioUrls[k] = resolved;
+					return resolved;
 				}
+			} catch (_) {
+				// no answer: no sound
 			}
 			this._docAudioUrlCache[k] = '';
+			if (this.docAudioUrls) this.docAudioUrls[k] = '';
 			return '';
 		},
 
@@ -2015,6 +2018,14 @@ window.ttFlexicorpCoreParts.hitdetail = function () {
 				// TEITOK audiocontrol often seeks to start but does not stop at end; enforce segment end on #track.
 				if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
 					this._scheduleAudioSegmentEndGuard(start, end);
+				}
+				return;
+			}
+			if (!resolvedUrl) {
+				// say so on the button instead of doing nothing
+				if (btn && btn.setAttribute) {
+					btn.setAttribute('title', 'No sound file for this document');
+					btn.disabled = true;
 				}
 				return;
 			}

@@ -109,6 +109,9 @@ function flexicorpApp() {
 		},
 		status: {},
 		info: {},
+		// each document's sound file as the server found it in the header (act=media): '' = none;
+		// a document not in here has not been asked yet (fc_hitdetail.js, hitAudioDocUrl)
+		docAudioUrls: {},
 		reindex: {},
 		listDocs: {},
 		documents: [],
@@ -653,6 +656,8 @@ function flexicorpApp() {
 					this.ensureSectionLoaded('overview', 'backend');
 				} else if (this.activeTab === 'documents') {
 					this.ensureSectionLoaded('documents', 'documents');
+				} else if (this.activeTab === 'search' && typeof this.ensureContextRegionsLoaded === 'function') {
+					this.ensureContextRegionsLoaded();
 				}
 			}, 0);
 			// Initial syntax highlight when backend supports it and there is a query
@@ -807,6 +812,9 @@ function flexicorpApp() {
 			}
 			if (tab === 'documents') {
 				this.ensureSectionLoaded('documents', 'documents');
+			}
+			if (tab === 'search' && typeof this.ensureContextRegionsLoaded === 'function') {
+				this.ensureContextRegionsLoaded();
 			}
 			if (
 				tab === 'frequency' &&

@@ -263,6 +263,19 @@ window.ttFlexicorpCoreParts.kwicview = function () {
 			return String((this.settings && this.settings.queryEngine) || '').toLowerCase() === 'pando';
 		},
 
+		/**
+		 * The context scope lists the corpus's regions (s, u, …) from the corpus info, which only the
+		 * Overview and Statistics tabs load. Ask for it once when the Search tab is shown without it,
+		 * so a page opened on Search (or from a shared link) offers "utterance" etc. too.
+		 */
+		ensureContextRegionsLoaded() {
+			if (this.collectContextRegions().length) return;
+			const r = this.info && this.info.result;
+			if (r && typeof r === 'object' && Object.keys(r).length) return;   // info there, without regions
+			if (this.corpusInfoAutoTried || this.corpusInfoRefreshInFlight) return;
+			if (typeof this.fetchCorpusStatsInfo === 'function') this.fetchCorpusStatsInfo(true);
+		},
+
 		contextScopeOptions() {
 			const regions = this.collectContextRegions();
 			const options = [];
