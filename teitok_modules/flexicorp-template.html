@@ -907,7 +907,8 @@
 						x-bind:style="legendTooltipStyle()"
 						x-text="legendTooltipText()"></div>
 				</div>
-				<div class="flexicorp-result-view-options" x-show="searchTextOptionsVisible()">
+				<span hidden x-effect="search.hits; search.viewChoice; search.contextFormat; reapplyTeitokDisplay()"></span>
+				<div class="flexicorp-result-view-options" x-show="searchTextOptionsVisible() || searchTagOptionsVisible()">
 					<div class="flexicorp-result-view-options__row" x-show="searchTextOptionsVisible()">
 						<span class="flexicorp-result-view-options__label">Text:</span>
 						<template x-for="opt in searchTextFormOptions()" :key="'form-opt:' + opt.key">
@@ -922,11 +923,10 @@
 							></button>
 						</template>
 					</div>
-					<!--
-					Tags row (tagdef / window.toggletag) disabled: clashes with flexicorp KWIC/XML layout and TEITOK CSS.
-					Re-enable when we can isolate tag styling without breaking concordance display.
+					<!-- Tags: the project's xmlfile/pattributes/tags, shown inline under the tokens (TEITOK's toggletag;
+					     flexicorp.css restyles TEITOK's token boxes for the result rows); off with <flexicorp tags="0"/> -->
 					<div class="flexicorp-result-view-options__row" x-show="searchTagOptionsVisible()">
-						<span class="flexicorp-result-view-options__label">Tags:</span>
+						<span class="flexicorp-result-view-options__label" :title="isAdmin ? 'The project\'s tags (xmlfile/pattributes/tags); tags=&quot;0&quot; on the flexicorp element of the project settings hides this row' : null">Tags:</span>
 						<template x-for="opt in searchTagOptions()" :key="'tag-opt:' + opt.key">
 							<button
 								type="button"
@@ -939,7 +939,6 @@
 							></button>
 						</template>
 					</div>
-					-->
 				</div>
 				<template x-if="!search.hits.length && !searchHasTableResults() && !callHasIssues(search.response)">
 					<p class="flexicorp-panel-note">No hits returned.</p>
@@ -1638,6 +1637,7 @@ var username = {{USERNAME_JSON}};
 var teitokScripts = {{TEITOK_SCRIPTS_JSON}};
 var formdef = {{JSON_FORMS}};
 var tagdef = {{JSON_TAGS}};
+var fcShowTags = {{SHOW_TAGS_JSON}};
 var transl = {{JSON_TRANSLIT}};
 var orgtoks = new Object();
 var satts = {{JSON_SATTS}};

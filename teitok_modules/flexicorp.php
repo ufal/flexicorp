@@ -8069,6 +8069,10 @@ if ( is_file( __DIR__ . '/custom_layers_names.php' ) ) {
 	$teitokScripts = ( isset($jsurl) && $jsurl ) ? $jsurl : '/teitok/TEITOK/Scripts';
 	$formDefs = function_exists('getset') ? getset('xmlfile/pattributes/forms', array()) : array();
 	$tagDefs = function_exists('getset') ? getset('xmlfile/pattributes/tags', array()) : array();
+	// the Tags row on the results (the project's xmlfile/pattributes/tags, shown inline under the tokens):
+	// on unless the project turns it off with <flexicorp tags="0"/>
+	$showTagsRaw = function_exists('getset') ? strtolower(trim((string) getset('flexicorp/tags', ''))) : '';
+	$showTags = !in_array($showTagsRaw, array('0', 'no', 'false', 'off'), true);
 	$translitDefs = function_exists('getset') ? getset('transliteration', array()) : array();
 	$sattDefs = function_exists('getset') ? getset('xmlfile/sattributes', array()) : array();
 	$jsonForms = function_exists('array2json') ? array2json($formDefs) : json_encode($formDefs, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -8262,6 +8266,7 @@ if ( is_file( __DIR__ . '/custom_layers_names.php' ) ) {
 		'{{TEITOK_SCRIPTS_JSON}}' => json_encode($teitokScripts),
 		'{{JSON_FORMS}}' => $jsonForms,
 		'{{JSON_TAGS}}' => $jsonTags,
+		'{{SHOW_TAGS_JSON}}' => $showTags ? 'true' : 'false',
 		'{{JSON_TRANSLIT}}' => $jsonTranslit,
 		'{{JSON_SATTS}}' => $jsonSatts,
 		'{{DEBUG_JSON}}' => json_encode($debugMode ? 1 : 0),

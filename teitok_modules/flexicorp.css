@@ -1198,6 +1198,30 @@ button.flexicorp-search-change-link {
 	cursor: pointer;
 }
 
+/* Tags row (TEITOK's toggletag): TEITOK draws a token with its tag values as a bordered box
+   (tok.floatblock, one <div> per tag); in the result rows the values follow the word inline as small
+   labels, so a concordance line keeps its layout. TEITOK's own views keep their boxes. */
+#flexicorp-root :is(.flexicorp-hit-xml, .flexicorp-kwic-xml, .flexicorp-kwic-match-xml, .flexicorp-hit-raw-rendered) tok.floatblock {
+	display: inline;
+	vertical-align: baseline;
+	text-align: inherit;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	font-size: inherit;
+}
+#flexicorp-root :is(.flexicorp-hit-xml, .flexicorp-kwic-xml, .flexicorp-kwic-match-xml, .flexicorp-hit-raw-rendered) tok.floatblock > div {
+	display: inline;
+	font-size: 0.76em;
+	font-weight: normal;
+	font-style: normal;
+	background: #eef0f2;
+	border-radius: 0.2em;
+	padding: 0 0.22em;
+	margin: 0 0 0 0.12em;
+	white-space: nowrap;
+}
+
 .flexicorp-hit-xml .flexicorp-hit-token--match {
 	background: #fff3a8;
 	border-radius: 2px;
@@ -1824,16 +1848,19 @@ button.flexicorp-search-change-link {
 	line-height: inherit !important;
 }
 
-/* TEITOK setForm()/toggletag can render token annotations as inner <div> labels.
- * Keep those stacked under the token even in strict KWIC no-wrap mode.
+/* TEITOK setForm()/toggletag render the Tags as inner <div> labels: in KWIC (all inline, !important above)
+ * they follow the word as small labels, as in the other result views (see the Tags rules further up).
  */
 .flexicorp-kwic-xml tok.floatblock > div,
 .flexicorp-kwic-xml dtok.floatblock > div,
 .flexicorp-kwic-xml mtok.floatblock > div {
-	display: block !important;
+	display: inline !important;
 	white-space: nowrap !important;
-	margin: 0 !important;
-	padding: 0 !important;
+	font-size: 0.76em !important;
+	background: #eef0f2;
+	border-radius: 0.2em;
+	margin: 0 0 0 0.12em !important;
+	padding: 0 0.22em !important;
 }
 
 .flexicorp-kwic-xml br {

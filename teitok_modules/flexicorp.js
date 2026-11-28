@@ -75,6 +75,7 @@ function flexicorpApp() {
 			reindex: false,
 		},
 		availableBackends: ['pando', 'cqp'],
+		searchTagsShown: null,   // the Tags shown on the results (a reactive copy of TEITOK's window.labels)
 		availableQueryEngines: [],
 		backendStatus: {},
 		backendCombos: [],

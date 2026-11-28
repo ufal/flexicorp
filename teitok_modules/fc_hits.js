@@ -821,9 +821,10 @@ window.ttFlexicorpCoreParts.hits = function () {
 			return this.searchTextFormOptions().length > 1;
 		},
 
-		/** Tags UI disabled in template (TEITOK tagdef + heavy page CSS breaks KWIC); keep false until revisited. */
+		/** The Tags row: when the project defines tags present in the results, unless <flexicorp tags="0"/>. */
 		searchTagOptionsVisible() {
-			return false;
+			if (typeof window !== 'undefined' && window.fcShowTags === false) return false;
+			return this.searchTagOptions().length > 0;
 		},
 
 		applySearchTextForm(key) {
@@ -838,6 +839,24 @@ window.ttFlexicorpCoreParts.hits = function () {
 				window.setForm(String(key));
 				this._restoreHitTokenClassesWhenDone(snap);
 			}
+		},
+
+		/**
+		 * The results are drawn anew (x-html: another page, view or query): TEITOK's chosen text form and Tags
+		 * (window.showform, window.labels) apply to the tokens present when setForm ran, so run it again.
+		 * Called from an x-effect on the results; the arguments only make it depend on what redraws them.
+		 */
+		reapplyTeitokDisplay() {
+			if (typeof window === 'undefined' || typeof window.setForm !== 'function') return;
+			const labels = Array.isArray(window.labels) ? window.labels : [];
+			const form = typeof window.showform === 'string' ? window.showform : '';
+			if (!labels.length && (!form || form === 'pform')) return;
+			const run = () => {
+				const snap = this._snapshotHitTokenClasses();
+				window.setForm(form || 'pform');
+				this._restoreHitTokenClassesWhenDone(snap);
+			};
+			if (this.$nextTick) this.$nextTick(run); else setTimeout(run, 0);
 		},
 
 		/** The flexicorp-* classes (hit groups, match, regions) of the tokens in the results, with where to find them again. */
@@ -881,7 +900,12 @@ window.ttFlexicorpCoreParts.hits = function () {
 		toggleSearchTag(key) {
 			if (!key) return;
 			if (typeof window !== 'undefined' && typeof window.toggletag === 'function') {
+				// toggletag redraws every token through setForm (className reset): put the hit highlighting back
+				const snap = this._snapshotHitTokenClasses();
 				window.toggletag(String(key));
+				this._restoreHitTokenClassesWhenDone(snap);
+				// TEITOK keeps the shown tags in window.labels, which Alpine does not see: a reactive copy for the buttons
+				this.searchTagsShown = Array.isArray(window.labels) ? window.labels.slice() : [];
 			}
 		},
 
@@ -893,8 +917,9 @@ window.ttFlexicorpCoreParts.hits = function () {
 
 		isSearchTagActive(key) {
 			if (!key || typeof window === 'undefined') return false;
-			const labels = Array.isArray(window.labels) ? window.labels : [];
-			return labels.includes(String(key));
+			const shown = Array.isArray(this.searchTagsShown) ? this.searchTagsShown
+				: (Array.isArray(window.labels) ? window.labels : []);
+			return shown.includes(String(key));
 		},
 
 		searchHasTableResults() {
