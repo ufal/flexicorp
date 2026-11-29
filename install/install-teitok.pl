@@ -37,7 +37,8 @@
 #                         passed on to install-stack.pl (flexicorp/install/install-stack.pl)
 #   --channel stable|edge passed on too: released versions (the default for a new
 #                         installation) or the newest commits (test servers)
-#   --edge-branch NAME    passed on too: the branch edge follows (default main)
+#   --edge-branch NAME    passed on too: the branch edge follows (default dev where the
+#                         repository has one, else main)
 #   --check               only check the installation (check-stack.pl)
 #
 # On a machine where TEITOK is already installed (by this script or another way),
@@ -214,19 +215,26 @@ sub stack_args {
 	push @a, '-q' if $quiet;
 	return @a;
 }
-# flexicorp's released version (its `stable` branch), so that the first installer that runs is
-# a released one too; '' when the repository has none
-sub flexicorp_stable {
-	return system( 'git ls-remote --exit-code --heads ' . q_( $o{'flexicorp-repo'} ) . ' stable >/dev/null 2>&1' ) == 0 ? 'stable' : '';
+sub remote_has_branch {
+	return system( 'git ls-remote --exit-code --heads ' . q_( $o{'flexicorp-repo'} ) . ' ' . q_(shift) . ' >/dev/null 2>&1' ) == 0;
 }
-# the branch the edge channel follows (--edge-branch, passed on to install-stack.pl; default main):
-# a clone names it, since GitHub's default branch may be `stable`
+# flexicorp's released version, so that the first installer that runs is a released one too: its
+# `stable` branch while it has one, else `main` once it develops on `dev` (main = released;
+# dev/BRANCH-MODEL-MIGRATION.md); '' when it has neither
+sub flexicorp_stable {
+	return 'stable' if remote_has_branch('stable');
+	return 'main' if remote_has_branch('dev');
+	return '';
+}
+# the branch the edge channel follows (--edge-branch, passed on to install-stack.pl; default `dev`
+# where the repository has one, else main): a clone names it, since GitHub's default branch may
+# be `stable`
 sub edge_branch {
 	for my $i ( 0 .. $#ARGV ) {
 		return $1 if $ARGV[$i] =~ /^--edge-branch=(.+)$/;
 		return $ARGV[ $i + 1 ] if $ARGV[$i] eq '--edge-branch' && defined $ARGV[ $i + 1 ];
 	}
-	return 'main';
+	return remote_has_branch('dev') ? 'dev' : 'main';
 }
 # --channel edge passed on for install-stack.pl
 sub channel_edge {
@@ -426,8 +434,9 @@ if ( !-d $fx ) {
 	# a new installation is on the stable channel unless told otherwise: start from the released
 	# installer (detached, as install-stack.pl keeps it; a local `stable` branch would be followed
 	# on the edge channel)
-	if ( !@ref && !channel_edge() && -d "$fx/.git" && flexicorp_stable() ne '' ) {
-		sh( "sudo -u $gituser -H git -C " . q_($fx) . " checkout -q --detach origin/stable" )
+	my $released = !@ref && !channel_edge() && -d "$fx/.git" ? flexicorp_stable() : '';
+	if ( $released ne '' ) {
+		sh( "sudo -u $gituser -H git -C " . q_($fx) . " checkout -q --detach origin/$released" )
 			or print "!!!! flexicorp could not be put on its stable branch; the installer will do it (see $LOG)\n";
 	}
 }

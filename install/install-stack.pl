@@ -50,7 +50,10 @@
 #   --channel stable|edge which versions to install, kept for later runs (and --cron):
 #                         stable   released versions: each repository's `stable` branch,
 #                                  which a release moves to its new tag (followed both
-#                                  ways: a rollback moves it back). The default for a
+#                                  ways: a rollback moves it back); in a repository with a
+#                                  `dev` branch and no `stable` branch, its `main` (the
+#                                  branch model where main = released, dev = development;
+#                                  dev/BRANCH-MODEL-MIGRATION.md). The default for a
 #                                  first install
 #                         edge     the newest commits: every checkout follows the edge
 #                                  branch (--edge-branch, git pull --ff-only); a checkout on
@@ -59,9 +62,10 @@
 #                                  (GitHub's default branch may be `stable`), goes to the edge
 #                                  branch. An installation from before channels existed
 #                                  stays on edge
-#   --edge-branch NAME    the branch the edge channel follows in each repository (default
-#                         main); kept for later runs. A repository without it: its checkout
-#                         follows the branch it is on, as before
+#   --edge-branch NAME    the branch the edge channel follows in each repository; kept for
+#                         later runs. Default: `dev` in a repository that has one, else
+#                         `main`. A repository without the branch: its checkout follows the
+#                         branch it is on, as before
 #                         TEITOK is pulled in both (it is not released with the stack)
 #   --flexicorp-repo URL  (default https://github.com/ufal/flexicorp.git; a local path works)
 #   --flexicorp-ref REF   a branch, tag or commit for this component in either channel (a
@@ -489,15 +493,15 @@ my $CHANNEL_WHY = defined $o{channel} ? '--channel' : defined $KEPT{channel} ? "
 	: -f $MANIFEST ? 'an installation from before channels: it keeps following the branches' : 'a first install';
 my %REF;    # component => the branch, tag or commit asked for ('' = what its channel says)
 for my $c (qw(flexicorp pando fqs flexencoder geomap)) { $REF{$c} = $o{"$c-ref"} // $KEPT{"$c-ref"} // ''; }
-# the branch edge follows: named, not "the remote's default", which may be `stable`
+# the branch edge follows: named, not "the remote's default", which may be `stable`. Not given:
+# per repository `dev` where it has one (main = released, dev = development), else `main`
 my $EDGE_BRANCH = $o{'edge-branch'} // $KEPT{'edge-branch'} // '';
-$EDGE_BRANCH = 'main' if $EDGE_BRANCH eq '';
-fail("--edge-branch '$EDGE_BRANCH' is not a branch name") unless $EDGE_BRANCH =~ m{^[\w./-]+$} && $EDGE_BRANCH ne 'stable';
+fail("--edge-branch '$EDGE_BRANCH' is not a branch name") unless $EDGE_BRANCH eq '' || ( $EDGE_BRANCH =~ m{^[\w./-]+$} && $EDGE_BRANCH ne 'stable' );
 {
 	make_path( dirname($CHANNEL_FILE) );
 	if ( open my $cf, '>', $CHANNEL_FILE ) {
 		print $cf "channel=$CHANNEL\n";
-		print $cf "edge-branch=$EDGE_BRANCH\n" if $EDGE_BRANCH ne 'main';
+		print $cf "edge-branch=$EDGE_BRANCH\n" if $EDGE_BRANCH ne '';
 		print $cf "$_-ref=$REF{$_}\n" for grep { $REF{$_} ne '' } sort keys %REF;
 		close $cf;
 	}
@@ -774,6 +778,14 @@ sub checkout {
 	return ( $dir, "$commit$dirty" );
 }
 
+# the branch the edge channel follows in this checkout: --edge-branch when given (or kept), else
+# `dev` where the remote has it, else `main`
+sub edge_branch_of {
+	my $dir = shift;
+	return $EDGE_BRANCH if $EDGE_BRANCH ne '';
+	return git_in( $dir, 'rev-parse', '--verify', '-q', 'refs/remotes/origin/dev' ) ne '' ? 'dev' : 'main';
+}
+
 # what a component's checkout is put on: an explicit --X-ref (kept); else on edge the edge
 # branch (a checkout on a branch of its own keeps following it; one detached, on `stable` (a
 # fresh clone where that is the remote's default) or on main/master goes to the edge branch);
@@ -785,20 +797,25 @@ sub ref_for {
 	return sub {
 		my $dir = shift;
 		my $on = git_in( $dir, 'rev-parse', '--abbrev-ref', 'HEAD' );
-		my $has = git_in( $dir, 'rev-parse', '--verify', '-q', "refs/remotes/origin/$EDGE_BRANCH" ) ne '';
-		# not a branch of its own: detached, `stable`, or a usual edge branch (main, master: so that
-		# a changed --edge-branch moves such checkouts along)
-		my $usual = $on eq 'HEAD' || $on =~ /^(?:stable|main|master)$/ || $on eq $EDGE_BRANCH;
-		return $EDGE_BRANCH if $has && $usual;
+		my $eb = edge_branch_of($dir);
+		my $has = git_in( $dir, 'rev-parse', '--verify', '-q', "refs/remotes/origin/$eb" ) ne '';
+		# not a branch of its own: detached, `stable`, or a usual edge branch (dev, main, master: so
+		# that a changed --edge-branch, or a repository that got a `dev`, moves such checkouts along)
+		my $usual = $on eq 'HEAD' || $on =~ /^(?:stable|dev|main|master)$/ || $on eq $eb;
+		return $eb if $has && $usual;
 		return '' if $on ne 'HEAD' && $on ne 'stable';    # a branch of its own (or no edge branch): followed as before
 		my $b = default_branch($dir);                      # no edge branch in this repository
 		return $b if $b ne '' && $b ne 'stable';
-		warn_("$c: its repository has no branch $EDGE_BRANCH: left as it is (" . describe($dir) . ")");
+		warn_("$c: its repository has no branch $eb: left as it is (" . describe($dir) . ")");
 		return undef;
 	} if $CHANNEL eq 'edge';
 	return sub {
 		my $dir = shift;
+		# `stable` while it exists (during the move to main = released it moves with main); then
+		# `main` in a repository that develops on `dev`
 		return 'origin/stable' if git_in( $dir, 'rev-parse', '--verify', '-q', 'refs/remotes/origin/stable' ) ne '';
+		return 'origin/main' if git_in( $dir, 'rev-parse', '--verify', '-q', 'refs/remotes/origin/dev' ) ne ''
+			&& git_in( $dir, 'rev-parse', '--verify', '-q', 'refs/remotes/origin/main' ) ne '';
 		warn_("$c: its repository has no stable branch: left as it is (" . describe($dir) . ")");
 		return undef;
 	};
@@ -806,7 +823,7 @@ sub ref_for {
 
 step('Sources');
 say_("  git folder: $GIT  ($GIT_WHY)\n");
-say_( "  channel: $CHANNEL  ($CHANNEL_WHY)" . ( $CHANNEL eq 'edge' ? ", following $EDGE_BRANCH" : '' )
+say_( "  channel: $CHANNEL  ($CHANNEL_WHY)" . ( $CHANNEL eq 'edge' ? ", following " . ( $EDGE_BRANCH ne '' ? $EDGE_BRANCH : 'dev where a repository has it, else main' ) : '' )
 	. join( '', map { "; $_ at $REF{$_}" } grep { $REF{$_} ne '' } sort keys %REF ) . "\n" );
 say_("    (--channel stable installs the released versions instead)\n") if $CHANNEL eq 'edge' && !defined $o{channel} && !defined $KEPT{channel};
 if ( $PREV_GIT && $PREV_GIT ne $GIT ) {
