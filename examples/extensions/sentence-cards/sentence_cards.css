@@ -1,0 +1,6 @@
+.fc-cards { display: flex; flex-direction: column; gap: 0.5rem; }
+.fc-card { border: 1px solid #e1e4e8; border-radius: 4px; padding: 0.35rem 0.55rem; }
+.fc-card-line { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 0.5rem; align-items: baseline; }
+.fc-card-aligned { border-top: 1px dashed #e1e4e8; margin-top: 0.25rem; padding-top: 0.25rem; }
+.fc-card-doc { font-size: 0.8em; color: #50565c; overflow-wrap: anywhere; }
+.fc-card .flexicorp-hit-xml { border: 0; padding: 0; }

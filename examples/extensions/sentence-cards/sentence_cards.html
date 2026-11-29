@@ -1,0 +1,16 @@
+<div class="fc-cards">
+	<template x-for="row in cardsRows()" :key="row.key">
+		<article class="fc-card">
+			<div class="fc-card-line">
+				<a class="fc-card-doc" x-bind:href="getHitDocUrl(row.hit) || null" target="flexicorp_source" rel="noopener" x-text="getHitDocLabel(row.hit)"></a>
+				<div class="flexicorp-hit-xml" x-html="getRenderedXmlContext(row.hit, row.aligned.length ? 'source' : '')"></div>
+			</div>
+			<template x-for="(al, j) in row.aligned" :key="row.key + ':al:' + j">
+				<div class="fc-card-line fc-card-aligned">
+					<a class="fc-card-doc" x-bind:href="getHitDocUrl(al) || null" target="flexicorp_source" rel="noopener" x-text="getHitDocLabel(al)"></a>
+					<div class="flexicorp-hit-xml" x-html="getRenderedXmlContext(al, 'target')"></div>
+				</div>
+			</template>
+		</article>
+	</template>
+</div>

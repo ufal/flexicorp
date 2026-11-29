@@ -1137,7 +1137,17 @@ function flexicorpApp() {
 		console.error('[flexicorp] fc_' + id + '.js did not register window.ttFlexicorpCoreParts.' + id + ' (check 404 / script order / CSP).');
 		return {};
 	});
-	return Object.assign({}, _flexicorpCore, ..._coreBags, _searchExt, _freqsExt, _fqsExt, _qbExt, _freqTableColHelpers);
+	const _assembled = Object.assign({}, _flexicorpCore, ..._coreBags, _searchExt, _freqsExt, _fqsExt, _qbExt, _freqTableColHelpers);
+	// Project extensions (fc_extensions.js, dev/EXTENSIONS-PLAN.md): added last, never replacing a name above
+	const _extApi = window.ttFlexicorpExtensions;
+	const _ext = _extApi && !_extApi.disabled && typeof _extApi.build === 'function'
+		? _extApi.build(_assembled)
+		: { methods: {}, views: [], status: [] };
+	return Object.assign(_assembled, _ext.methods, {
+		extensionViews: _ext.views,
+		extensionStatus: _ext.status,
+		extensionsDisabled: !!(_extApi && _extApi.disabled),
+	});
 }
 
 // Explicit global bindings (some TEITOK shells or CSP contexts do not hoist function declarations onto window).

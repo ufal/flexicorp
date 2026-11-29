@@ -371,7 +371,40 @@ window.ttFlexicorpCoreParts.kwicview = function () {
 			if (this.searchSupportsAnchorKwic() || this.normalizeSearchViewMode(this.search && this.search.viewMode) === 'anchor_kwic') {
 				options.push({ value: 'anchor_kwic', label: 'Anchor KWIC' });
 			}
+			// views of project extensions (fc_extensions.js): explicit choices, Auto never picks them
+			(Array.isArray(this.extensionViews) ? this.extensionViews : []).forEach((v) => {
+				options.push({ value: v.value, label: v.label });
+			});
 			return options;
+		},
+
+		/** The extension whose view is shown (its id), or '' for flexicorp's own views. */
+		searchExtensionViewOf() {
+			if (this.searchIsRegionResult()) return '';
+			const mode = this.normalizeSearchViewMode(this.search && this.search.viewMode);
+			const view = (Array.isArray(this.extensionViews) ? this.extensionViews : []).find((v) => v.value === mode);
+			return view ? view.extension : '';
+		},
+
+		/** Admins: which project extensions are active (or that ?noext=1 turned them off), and their problems. */
+		extensionAdminNote() {
+			if (this.extensionsDisabled) return 'Extensions are off for this page (noext=1).';
+			const st = Array.isArray(this.extensionStatus) ? this.extensionStatus : [];
+			if (!st.length) return '';
+			const parts = st.map((e) => {
+				let t = e.label;
+				if (!e.ok) t += ' (could not be loaded: ' + e.error + ')';
+				else if (e.refused && e.refused.length) t += ' (not replaced: ' + e.refused.join(', ') + ')';
+				return t;
+			});
+			return 'Extensions: ' + parts.join('; ') + '. Not part of flexicorp: they may break after an update; ?noext=1 turns them off.';
+		},
+
+		/** The key of the extension view shown ('' when none): for an extension with several views. */
+		searchExtensionViewKey() {
+			const mode = this.normalizeSearchViewMode(this.search && this.search.viewMode);
+			const view = (Array.isArray(this.extensionViews) ? this.extensionViews : []).find((v) => v.value === mode);
+			return view ? view.key : '';
 		},
 
 		/**

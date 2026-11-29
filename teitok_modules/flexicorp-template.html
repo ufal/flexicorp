@@ -908,6 +908,7 @@
 						x-text="legendTooltipText()"></div>
 				</div>
 				<span hidden x-effect="search.hits; search.viewChoice; search.contextFormat; reapplyTeitokDisplay()"></span>
+				<p class="flexicorp-panel-note" x-show="isAdmin && extensionAdminNote()" x-text="extensionAdminNote()"></p>
 				<div class="flexicorp-result-view-options" x-show="searchTextOptionsVisible() || searchTagOptionsVisible()">
 					<div class="flexicorp-result-view-options__row" x-show="searchTextOptionsVisible()">
 						<span class="flexicorp-result-view-options__label">Text:</span>
@@ -1119,6 +1120,8 @@
 						</div>
 					</template>
 				</div>
+				<!-- views of project extensions (dev/EXTENSIONS-PLAN.md), each while it is chosen; do not name the part files here: flexicorp.php skips a part whose file name is already in the page -->
+				{{EXTENSION_VIEWS}}
 				<table class="flexicorp-table flexicorp-results-table" x-show="!searchHasTableResults() && isSearchViewMode('table') && getMergedSearchHits().length">
 					<thead>
 						<tr x-show="!searchHasAlignedHits()">

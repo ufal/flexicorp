@@ -13,6 +13,7 @@ require_once __DIR__ . '/fc_proc.php';
 require_once __DIR__ . '/fc_fqs_conn.php';   // the FQS address and secret
 require_once __DIR__ . '/fc_shortcache.php';   // FQS answers kept for a few seconds
 require_once __DIR__ . '/fc_documents.php';   // the Documents tab from the index's text regions (FQS)
+require_once __DIR__ . '/flexicorp_extensions.php';   // project extensions: extra views and functions (dev/EXTENSIONS-PLAN.md)
 require_once __DIR__ . '/fc_examples.php';   // examples from Resources/cql-example.txt
 require_once __DIR__ . '/fc_public_state.php';   // no server paths for non-admins
 require_once __DIR__ . '/fc_pando_run.php';   // pando's route and languages (tt_fc_pando_languages)
@@ -8127,6 +8128,7 @@ if ( is_file( __DIR__ . '/custom_layers_names.php' ) ) {
 		}
 	}
 	$prRoot = tt_flexicorp_project_root();
+	$fcExtensions = tt_fc_extensions();   // project extensions (flexicorp_extensions.php)
 	$flexicorpCssVersion = tt_flexicorp_asset_version(array(
 		__DIR__ . '/flexicorp.css',
 		$prRoot . DIRECTORY_SEPARATOR . 'Scripts' . DIRECTORY_SEPARATOR . 'flexicorp.css',
@@ -8267,6 +8269,7 @@ if ( is_file( __DIR__ . '/custom_layers_names.php' ) ) {
 		'{{JSON_FORMS}}' => $jsonForms,
 		'{{JSON_TAGS}}' => $jsonTags,
 		'{{SHOW_TAGS_JSON}}' => $showTags ? 'true' : 'false',
+		'{{EXTENSION_VIEWS}}' => tt_fc_extension_views( $fcExtensions, $prRoot, isset( $GLOBALS['sharedfolder'] ) ? $GLOBALS['sharedfolder'] : '' ),
 		'{{JSON_TRANSLIT}}' => $jsonTranslit,
 		'{{JSON_SATTS}}' => $jsonSatts,
 		'{{DEBUG_JSON}}' => json_encode($debugMode ? 1 : 0),
@@ -8345,7 +8348,7 @@ if ( is_file( __DIR__ . '/custom_layers_names.php' ) ) {
 		'stats_fields', 'scope', 'stats_corpus', 'stats_freq', 'stats_tabs', 'stats_coll', 'stats_other', 'stats_values', 'stats_freqviz', 'stats_dispersion', 'stats_freqhits', 'stats_svgexport',
 	);
 	// Libraries the parts use (window.ttFlexicorp*): loaded first.
-	$fcLibs = array( 'planner', 'chart_sankey', 'chart_wordtree', 'chart_sunburst', 'chart_dispersion', 'chart_svg' );
+	$fcLibs = array( 'extensions', 'planner', 'chart_sankey', 'chart_wordtree', 'chart_sunburst', 'chart_dispersion', 'chart_svg' );
 	if ( preg_match( '#<script[^>]+src="[^"]*flexicorp\\.js[^"]*"[^>]*></script>#i', $maintext ) ) {
 		$fcPartTags = '';
 		$fcBase = rtrim( (string) $ecscriptsBaseUrl, '/' );
@@ -8368,6 +8371,17 @@ if ( is_file( __DIR__ . '/custom_layers_names.php' ) ) {
 				1
 			);
 		}
+	}
+
+	// Project extensions (flexicorp_extensions.php): after flexicorp's parts, before flexicorp.js, which mixes them in
+	$fcExtTags = tt_fc_extension_tags( $fcExtensions, $prRoot );
+	if ( $fcExtTags !== '' ) {
+		$maintext = preg_replace(
+			'#<script([^>]*src="[^"]*flexicorp\\.js[^"]*"[^>]*)></script>#i',
+			$fcExtTags . '<script$1></script>',
+			$maintext,
+			1
+		);
 	}
 
 	// CWB/CQP-only client hooks (e.g. outgoing query tweaks). Omit for Pando, Manatee, BlackLab, etc.
