@@ -12,6 +12,10 @@
 #               only where one is given (--manatee-src DIR, remembered) — skipped otherwise
 #   portal      the FQS portal (one TEITOK project that searches many FQS corpora), into the
 #               projects given with --portal DIR (remembered) — skipped otherwise
+#   geomap      the geomap pages (atlas, area maps: teitok_modules/install-geomap.pl), from its
+#               checkout in the git folder (<git folder>/geomap) — skipped where there is none.
+#               The atlas came with flexicorp's pages before: where geomap is not installed, the
+#               atlas installed then stays as it is
 #
 # It works on an existing TEITOK installation: it finds where TEITOK lives
 # (Apache .htaccess or vhost SetEnv, nginx fastcgi_param, php-fpm env[], the
@@ -41,7 +45,7 @@
 #                         [the folder of the flexicorp checkout this script runs from;
 #                          else the one the previous run used; else next to TEITOK]
 #   --prefix DIR          binaries and libraries (default /usr/local)
-#   --only LIST           comma-separated subset of: teitok,flexicorp,pages,flexencoder,pando,fqs,manatee,portal
+#   --only LIST           comma-separated subset of: teitok,flexicorp,pages,flexencoder,pando,fqs,manatee,portal,geomap
 #   --skip LIST           components to leave out
 #   --channel stable|edge which versions to install, kept for later runs (and --cron):
 #                         stable   released versions: each repository's `stable` branch,
@@ -69,6 +73,8 @@
 #   --flexencoder-repo URL (default https://github.com/ufal/flexencoder.git; flexencoder and
 #                         the pando adapter libflexicorp_pando)
 #   --flexencoder-ref REF
+#   --geomap-ref REF      a branch, tag or commit for the geomap checkout (it is not cloned: check it
+#                         out into the git folder to install it)
 #   --manatee-src DIR     a manatee-open source tree configured as KonText's Manatee is
 #                         (./configure --with-pcre2 --disable-python): FQS gets native Manatee
 #                         (fqs/manatee/install-lib.sh). Remembered: later runs rebuild the library
@@ -130,7 +136,7 @@ my %o = (
 );    # channel and *-ref: undefined when not given (then the kept ones count)
 my @ORIG_ARGV = @ARGV;    # to restart with the same options when the pull updated this script
 GetOptions( \%o, 'detect', 'check', 'q|yes', 'teitok-root=s', 'shared=s', 'modules=s', 'web-user=s', 'git-folder=s', 'channel=s', 'edge-branch=s',
-	'prefix=s', 'only=s', 'skip=s', 'flexicorp-repo=s', 'flexicorp-ref=s', 'pando-repo=s', 'pando-ref=s', 'fqs-repo=s', 'fqs-ref=s', 'flexencoder-repo=s', 'flexencoder-ref=s',
+	'prefix=s', 'only=s', 'skip=s', 'flexicorp-repo=s', 'flexicorp-ref=s', 'pando-repo=s', 'pando-ref=s', 'fqs-repo=s', 'fqs-ref=s', 'flexencoder-repo=s', 'flexencoder-ref=s', 'geomap-ref=s',
 	'manatee-src=s', 'portal=s', 'no-pull', 'no-deps', 'fqs-admin=s', 'no-check', 'no-frontends', 'force:s', 'cron', 'auto-update:s', 'no-auto-update', 'help|h' ) or exit 2;
 my $CRON = $o{cron} ? 1 : 0;
 $o{q} = 1 if $CRON;
@@ -467,7 +473,7 @@ my $THIS_INSTALL = "teitok_root=$D->{teitok_root}\nshared=$D->{shared}\nweb_user
 	if ( open my $cf, '>', $CONFIRMED ) { print $cf $THIS_INSTALL; close $cf; }
 }
 
-my %want = map { $_ => 1 } qw(teitok flexicorp pages flexencoder pando fqs manatee portal);
+my %want = map { $_ => 1 } qw(teitok flexicorp pages flexencoder pando fqs manatee portal geomap);
 if ( $o{only} ) { %want = map { $_ => 1 } split /[,\s]+/, $o{only}; }
 delete $want{$_} for split /[,\s]+/, $o{skip};
 
@@ -482,7 +488,7 @@ fail("--channel is stable or edge, not '$CHANNEL'") unless $CHANNEL =~ /^(?:stab
 my $CHANNEL_WHY = defined $o{channel} ? '--channel' : defined $KEPT{channel} ? "kept in $CHANNEL_FILE"
 	: -f $MANIFEST ? 'an installation from before channels: it keeps following the branches' : 'a first install';
 my %REF;    # component => the branch, tag or commit asked for ('' = what its channel says)
-for my $c (qw(flexicorp pando fqs flexencoder)) { $REF{$c} = $o{"$c-ref"} // $KEPT{"$c-ref"} // ''; }
+for my $c (qw(flexicorp pando fqs flexencoder geomap)) { $REF{$c} = $o{"$c-ref"} // $KEPT{"$c-ref"} // ''; }
 # the branch edge follows: named, not "the remote's default", which may be `stable`
 my $EDGE_BRANCH = $o{'edge-branch'} // $KEPT{'edge-branch'} // '';
 $EDGE_BRANCH = 'main' if $EDGE_BRANCH eq '';
@@ -837,6 +843,9 @@ my ( $FQS, $FQS_COMMIT ) = ( '', '' );
 my ( $FLEXENC, $FLEXENC_COMMIT ) = ( '', '' );
 ( $FLEXENC, $FLEXENC_COMMIT ) = checkout( 'flexencoder', $o{'flexencoder-repo'}, ref_for('flexencoder') )
 	if $want{flexencoder} || $want{pando};
+# geomap (the atlas and area maps): installed where it is checked out next to the others, never cloned
+my ( $GEOMAP, $GEOMAP_COMMIT ) = ( '', '' );
+( $GEOMAP, $GEOMAP_COMMIT ) = checkout( 'geomap', '', ref_for('geomap') ) if $want{geomap} && -d "$GIT/geomap/.git";
 my $FLEXI_VERSION = ( read_file("$FLEXI/pyproject.toml") =~ /^version\s*=\s*"([^"]+)"/m ) ? $1 : '?';
 
 # the pull brought a new version of this installer: run that one instead (once). Only a
@@ -917,10 +926,11 @@ my %SRC = (
 	fqs         => prints( source_print( $FQS, '' ) ),
 	manatee     => prints( source_print( $FQS, 'manatee' ), manatee_print($MSRC), $MSRC ),
 	portal      => @PORTALS ? prints( source_print( $FLEXI, 'teitok_modules/portal' ), join( ';', @PORTALS ) ) : '',
+	geomap      => $GEOMAP ne '' ? prints( source_print( $GEOMAP, 'teitok_modules' ), $D->{modules} || $D->{shared} ) : '',
 );
 my %FORCE;
 if ( defined $o{force} ) {
-	%FORCE = $o{force} eq '' ? map { $_ => 1 } qw(teitok flexicorp pages flexencoder pando fqs manatee portal) : map { $_ => 1 } split /[,\s]+/, $o{force};
+	%FORCE = $o{force} eq '' ? map { $_ => 1 } qw(teitok flexicorp pages flexencoder pando fqs manatee portal geomap) : map { $_ => 1 } split /[,\s]+/, $o{force};
 }
 my ( %BUILT, @UNCHANGED );
 # true (and says so) when a component can be left as it is
@@ -1077,6 +1087,20 @@ if ( $want{pages} && !unchanged( 'pages', -f ( $D->{modules} || $D->{shared} ) .
 	fail('installing the TEITOK pages failed') if $?;
 	$manifest{pages} = { version => $FLEXI_VERSION, commit => $FLEXI_COMMIT, source => $SRC{pages} };
 	$BUILT{pages} = 1;
+}
+
+# ── geomap pages (only where geomap is checked out in the git folder) ───────────
+if ( $want{geomap} && $GEOMAP ne '' && !unchanged( 'geomap', -f ( $D->{modules} || $D->{shared} ) . '/Sources/areamap.php' ) ) {
+	step( 'geomap pages for TEITOK (' . ( $D->{modules} ? 'modules layer' : 'shared project' ) . ')' );
+	my $gi = "$GEOMAP/teitok_modules/install-geomap.pl";
+	fail("$gi not found") unless -f $gi;
+	my $out = $D->{modules}
+		? `perl @{[q_($gi)]} --modules @{[q_($D->{modules})]} --shared @{[q_($D->{shared})]} 2>&1`
+		: `perl @{[q_($gi)]} --shared @{[q_($D->{shared})]} --user @{[q_($WEBU)]} 2>&1`;
+	say_( map { "  $_\n" } split /\n/, $out );
+	fail('installing the geomap pages failed') if $?;
+	$manifest{geomap} = { commit => $GEOMAP_COMMIT, source => $SRC{geomap} };
+	$BUILT{geomap} = 1;
 }
 
 # ── FQS portal (optional: only into the projects given with --portal) ───────────────
@@ -1504,7 +1528,7 @@ if ( $o{'fqs-admin'} ) {
 	print $fh "{\n  \"installer\": \"install-stack.pl $VERSION\",\n  \"updated\": \"" . strftime( '%Y-%m-%dT%H:%M:%S%z', localtime ) . "\",\n";
 	print $fh "  \"teitok_root\": \"$D->{teitok_root}\",\n  \"shared\": \"$D->{shared}\",\n  \"modules\": \"@{[ $D->{modules} // '' ]}\",\n  \"web_user\": \"$WEBU\",\n  \"git_folder\": \"$GIT\",\n  \"channel\": \"$CHANNEL\",\n  \"components\": {\n";
 	my @parts;
-	for my $c (qw(teitok flexicorp pages flexencoder pando fqs manatee portal)) {
+	for my $c (qw(teitok flexicorp pages flexencoder pando fqs manatee portal geomap)) {
 		if ( $manifest{$c} ) {
 			my $m = $manifest{$c};
 			my %e = ( %$m, installed => $m->{installed} // $STAMP );
@@ -1513,7 +1537,7 @@ if ( $o{'fqs-admin'} ) {
 	}
 	# where each checkout stood (a tag on stable): after the components, as a flat object
 	$AT{teitok} = $TT_COMMIT ne '' ? describe($TT) : '';
-	my @at = map { "\"$_\": \"$AT{$_}\"" } grep { ( $AT{$_} // '' ) ne '' } qw(teitok flexicorp pando fqs flexencoder);
+	my @at = map { "\"$_\": \"$AT{$_}\"" } grep { ( $AT{$_} // '' ) ne '' } qw(teitok flexicorp pando fqs flexencoder geomap);
 	print $fh join( ",\n", @parts ), "\n  },\n  \"checkouts\": {" . join( ', ', @at ) . "}\n}\n";
 	close $fh;
 	rename "$mf.new-$$", $mf;
@@ -1616,7 +1640,7 @@ if ( !$CRON ) {
 }
 
 step('Done');
-my @built = grep { $BUILT{$_} } qw(teitok flexicorp pages flexencoder pando fqs portal);
+my @built = grep { $BUILT{$_} } qw(teitok flexicorp pages flexencoder pando fqs portal geomap);
 say_( "  installed: " . ( @built ? join( ', ', @built ) : 'nothing to rebuild' ) . "\n" );
 say_( "  unchanged: " . join( ', ', @UNCHANGED ) . "\n" ) if @UNCHANGED;
 say_( "  updated by the pull: " . join( ', ', map { "$_ ($PULLED{$_})" } sort keys %PULLED )
