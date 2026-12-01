@@ -1385,6 +1385,11 @@ if ( ! function_exists( 'tt_flexicorp_fn_qb_values_from_index' ) ) {
 		$opts = array( 'project_root' => $root, 'max' => max( 1, (int) $max ) );
 		$ctx = flexicorp_query_run_context( $opts );
 		if ( ( $ctx['engine'] ?? '' ) !== 'pando' ) return array();
+		// The values come from a frequency query over every token ([] by field), a full scan of the corpus
+		// (38 s on ELTeC's 185M tokens). Pando writes a <field>.lex value list for each attribute it indexes,
+		// and those lists are read before this fallback; with no .lex the field is not in the index at all.
+		$pandoDir = function_exists( 'tt_flexicorp_pando_index_dir' ) ? (string) tt_flexicorp_pando_index_dir( $root ) : ( $root !== '' ? $root . '/pando' : '' );
+		if ( $pandoDir !== '' && is_dir( $pandoDir ) && ! is_file( rtrim( $pandoDir, '/' ) . '/' . $f . '.lex' ) ) return array();
 		$cacheName = 'qb-values-' . preg_replace( '/[^A-Za-z0-9_.-]/', '_', $f );
 		if ( function_exists( 'tt_fc_cache_get' ) && $root !== '' ) {
 			$kept = tt_fc_cache_get( $root, $cacheName, tt_fc_cache_ttl( 600 ) );

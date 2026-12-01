@@ -458,6 +458,13 @@ window.ttFlexicorpCoreParts.statsrouting = function () {
 				const prevRawRows = this.searchRaw && Array.isArray(this.searchRaw.tableRows) ? this.searchRaw.tableRows : [];
 				const nextSearch = Object.assign({}, this.search, state.search || {});
 				const nextHits = Array.isArray(nextSearch.hits) ? nextSearch.hits : [];
+				// The server sends a hit's XML once, as context_xml; the readers also look at fragment and
+				// context_data, so point those at the same string (no copy).
+				nextHits.forEach((h) => {
+					if (!h || typeof h !== 'object' || typeof h.context_xml !== 'string') return;
+					if (h.fragment === undefined) h.fragment = h.context_xml;
+					if (h.context_data === undefined) h.context_data = h.context_xml;
+				});
 				const nextCols = Array.isArray(nextSearch.tableColumns) ? nextSearch.tableColumns : [];
 				const nextRows = Array.isArray(nextSearch.tableRows) ? nextSearch.tableRows : [];
 				const nextSignature = this.searchSignatureFor(nextSearch);

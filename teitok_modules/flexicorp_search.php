@@ -285,6 +285,24 @@
 		}
 	}
 
+	if ( !function_exists('tt_flexicorp_hits_single_xml') ) {
+		/**
+		 * Hits for the page state with their XML once: fragment and context_data are dropped when they
+		 * equal context_xml (the client points them back at it, fc_statsrouting.js applyState). Sending
+		 * all three tripled the answer: 650 KB for 20 ELTeC hits.
+		 */
+		function tt_flexicorp_hits_single_xml($hits) {
+			foreach ( $hits as &$hit ) {
+				if ( !is_array($hit) || !isset($hit['context_xml']) || !is_string($hit['context_xml']) ) continue;
+				foreach ( array('fragment', 'context_data') as $k ) {
+					if ( isset($hit[$k]) && $hit[$k] === $hit['context_xml'] ) unset($hit[$k]);
+				}
+			}
+			unset($hit);
+			return $hits;
+		}
+	}
+
 	if ( !function_exists('tt_flexicorp_done') ) {
 		function tt_flexicorp_done($call) {
 			if ( !is_array($call) || empty($call['data']) || !is_array($call['data']) || empty($call['data']['done']) || !is_array($call['data']['done']) ) return array();

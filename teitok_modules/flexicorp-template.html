@@ -445,6 +445,8 @@
 				</div>
 				</div>
 			</form>
+			<!-- x-if, not only x-show: the builder rows ask for their value lists when rendered, so they exist only while the builder is open -->
+			<template x-if="queryBuilderState && queryBuilderState.enabled && queryBuilderState.open">
 			<div
 				class="fc-qb-backdrop"
 				x-show="queryBuilderState && queryBuilderState.enabled && queryBuilderState.open"
@@ -744,6 +746,7 @@
 					</div>
 				</div>
 			</div>
+			</template>
 			<p class="flexicorp-panel-note" x-show="isLoading('search')">executing</p>
 			<div class="flexicorp-call-errors" x-show="search.ran && callHasIssues(search.response)">
 				<template x-for="(item, ei) in searchCallItems()" :key="'call-item-' + ei + '-' + (item.syntax ? item.message : item.text)">

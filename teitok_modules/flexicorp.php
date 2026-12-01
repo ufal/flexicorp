@@ -7721,7 +7721,7 @@ if ( is_file( __DIR__ . '/custom_layers_names.php' ) ) {
 			'limit' => $kwicLimit,
 			'start' => $kwicStart,
 			'response' => $searchResponsePayload,
-			'hits' => ( isset($kwicDone['result']['hits']) && is_array($kwicDone['result']['hits']) ) ? array_values($kwicDone['result']['hits']) : array(),
+			'hits' => ( isset($kwicDone['result']['hits']) && is_array($kwicDone['result']['hits']) ) ? tt_flexicorp_hits_single_xml(array_values($kwicDone['result']['hits'])) : array(),
 			'resultType' => isset($kwicDone['result']['result_type']) && trim((string)$kwicDone['result']['result_type']) !== ''
 				? (string)$kwicDone['result']['result_type']
 				: (
