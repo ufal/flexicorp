@@ -86,6 +86,21 @@ sub cap { my $c = shift; $c .= ' 2>/dev/null' if $c !~ /2>/; my $o = `$c`; $o //
 sub have { return cap( 'command -v ' . shift ) ne ''; }
 sub read_file { my $f = shift; open my $fh, '<', $f or return ''; local $/; my $s = <$fh>; return $s // ''; }
 sub write_file { my ( $f, $s ) = @_; open my $fh, '>', $f or die "cannot write $f: $!\n"; print $fh $s; close $fh; }
+
+# teitok/.htaccess: every path that is not a file or folder goes to <project>/index.php/<rest>, where
+# TEITOK reads the action (name.html, action/file.xml, iiif, shorturl) and a language prefix
+# (/<project>/en/…, main.php) from the URL, so no `en -> .` links are needed for /en/. Two guards
+# refuse endless URLs before PHP runs: crawlers followed `/es/en/en/cs/…` and `lang=…&lang=…`
+# (the language menu appends lang=) until the workers ran out (2026-12-01).
+sub teitok_lang_guards {
+	return "# One language level only: /<project>/<lang>/… is fine, /<project>/<lang>/<lang>/… is a crawler loop\n"
+		. "RewriteCond %{REQUEST_FILENAME} !-f\nRewriteCond %{REQUEST_FILENAME} !-d\n"
+		. "RewriteRule ^[^/]+/[a-z]{2,3}/[a-z]{2,3}/ - [R=404,L]\n"
+		. "# lang= three times or more: the language menu appends lang= on every click\n"
+		. "RewriteCond %{QUERY_STRING} (^|&)lang=[^&]*&(.*&)?lang=[^&]*&(.*&)?lang= [NC]\n"
+		. "RewriteRule ^ - [R=404,L]\n";
+}
+sub teitok_catchall { return "RewriteCond %{SCRIPT_FILENAME} !-f\nRewriteCond %{SCRIPT_FILENAME} !-d\nRewriteRule ^(.*?)/(.*)\$ \$1/index.php/\$2\n"; }
 sub confirm {    # yes/no, default yes; without $noexit a "no" stops the script
 	my ( $text, $noexit ) = @_;
 	return 1 if $quiet;
@@ -336,8 +351,24 @@ if ( !$o{'no-modules'} ) {
 if ( !-d $tt ) {
 	make_path($tt);
 	if ( !-d $tt ) { print "Creating the folder $tt failed\n"; exit 1; }
-	write_file( "$tt/.htaccess", "DirectoryIndex index.php\nRewriteEngine On\nRewriteCond %{SCRIPT_FILENAME} !-f\nRewriteCond %{SCRIPT_FILENAME} !-d\nRewriteRule ^(.*?)/(.*)\$ \$1/index.php/\$2\n\n\nSetEnv SMARTY_DIR $smartyroot\nSetEnv TT_SHARED $tt/$sharedfldr/\nSetEnv TT_ROOT $git/TEITOK/\n" );
+	write_file( "$tt/.htaccess", "DirectoryIndex index.php\nRewriteEngine On\n" . teitok_lang_guards() . teitok_catchall() . "\n\nSetEnv SMARTY_DIR $smartyroot\nSetEnv TT_SHARED $tt/$sharedfldr/\nSetEnv TT_ROOT $git/TEITOK/\n" );
 	symlink( "$git/TEITOK/Scripts", "$tt/Scripts" );    # the Javascript files
+}
+
+# Existing installations: the language guards go in before the catch-all, when that is the one this
+# installer wrote (a hand-made .htaccess is left alone, with a note)
+if ( $ws eq 'apache' && -f "$tt/.htaccess" ) {
+	my $h = read_file("$tt/.htaccess");
+	my $old = teitok_catchall();
+	if ( $h =~ /crawler loop/ ) { }
+	elsif ( index( $h, $old ) >= 0 ) {
+		write_file( "$tt/.htaccess.before-langguards", $h ) unless -e "$tt/.htaccess.before-langguards";
+		$h =~ s/\Q$old\E/teitok_lang_guards() . $old/e;
+		write_file( "$tt/.htaccess", $h );
+		print "  $tt/.htaccess: language guards added (endless /en/en/… and lang=&lang= URLs get a 404)\n";
+	} else {
+		print "  $tt/.htaccess has its own rewrite rules: add the language guards by hand (see teitok_lang_guards in install-teitok.pl)\n";
+	}
 }
 
 # Apache: TEITOK reads its environment from the .htaccess; nginx gets it in setup_nginx
@@ -557,6 +588,7 @@ location ^~ /teitok/ {
 		root $webroot;
 		fastcgi_split_path_info ^(.+?\\.php)(/.*)\$;
 		if (!-f \$document_root\$fastcgi_script_name) { return 404; }
+		if (\$args ~* "(^|&)lang=[^&]*&(.*&)?lang=[^&]*&(.*&)?lang=") { return 404; }
 		set \$tt_path_info \$fastcgi_path_info;
 		include fastcgi_params;
 		fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;
@@ -569,6 +601,9 @@ location ^~ /teitok/ {
 	}
 }
 location \@teitok {
+	# the language guards of teitok/.htaccess (teitok_lang_guards)
+	if (\$uri ~ "^/teitok/[^/]+/[a-z]{2,3}/[a-z]{2,3}/") { return 404; }
+	if (\$args ~* "(^|&)lang=[^&]*&(.*&)?lang=[^&]*&(.*&)?lang=") { return 404; }
 	rewrite ^/teitok/([^/]+)/(.*)\$ /teitok/\$1/index.php/\$2 last;
 }
 NGX
