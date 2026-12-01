@@ -2568,3 +2568,14 @@ button.flexicorp-search-change-link {
 .flexicorp-docs-busy { opacity: 0.45; transition: opacity 0.15s; }
 .flexicorp-docs-busy-note { color: #2b6cb0; }
 .flexicorp-docs-contains-note { display: block; color: #2b6cb0; font-size: 0.75rem; }
+
+/* The results container is <div id="mtxt"> so TEITOK's tokview hooks work. Project
+   xmlstyles.css often lays out #mtxt as a page (ELTeC: max-width 34em, justified serif);
+   undo the page layout here so tables and KWIC lines use the full width. Element-level
+   rules (tok, tei_head, ...) still apply inside hits. */
+.flexicorp-search-results-block > #mtxt {
+	max-width: none; width: auto; margin: 0; padding: 0;
+	font-family: inherit; font-size: inherit; line-height: inherit; color: inherit;
+	text-align: start; -webkit-hyphens: manual; hyphens: manual; font-variant-numeric: normal;
+}
+.flexicorp-search-results-block > #mtxt p { text-indent: 0; margin: 0; }
