@@ -6938,9 +6938,17 @@ if ( is_file( __DIR__ . '/custom_layers_names.php' ) ) {
 		$descIn = isset( $_REQUEST['corpus_description'] ) && is_string( $_REQUEST['corpus_description'] ) ? trim( $_REQUEST['corpus_description'] ) : '';
 		if ( $descIn !== '' && $listingDescription === '' && function_exists( 'tt_fqs_save_project_description' ) ) {
 			if ( tt_fqs_save_project_description( $projectRoot, $descIn ) ) $listingDescription = $descIn;
+			else $descSaveError = $descIn;   // the text asked for, not written: say why, and give it back
 		}
 	}
-	if ( $run === 'reindex' && $listingDescriptionRequired && $listingDescription === '' ) {
+	if ( $run === 'reindex' && $listingDescriptionRequired && $listingDescription === '' && ( $descSaveError ?? '' ) !== '' ) {
+		$pagesDir = rtrim( (string) $projectRoot, '/' ) . '/Pages';
+		$reindexCall = tt_flexicorp_error_call( $backend, 'reindex',
+			'The description could not be saved: the web server cannot write '
+			. ( is_dir( $pagesDir ) ? 'to the folder Pages/ of this project' : 'the folder Pages/ (it does not exist and cannot be made)' )
+			. ', where it goes as Pages/description.html. Make that folder writable for the web server, then index again. '
+			. 'Your text: ' . $descSaveError );
+	} elseif ( $run === 'reindex' && $listingDescriptionRequired && $listingDescription === '' ) {
 		$reindexCall = tt_flexicorp_error_call( $backend, 'reindex',
 			'Before indexing, give the corpus a short description: it is what the corpus list shows about it. '
 			. 'Write it when asked, or as the page "description" (index.php?action=pageedit&id=description).' );
