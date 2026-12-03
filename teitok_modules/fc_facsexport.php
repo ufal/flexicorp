@@ -25,19 +25,19 @@ if ( ! function_exists( 'tt_fc_facsexport_serve' ) ) {
 		$isCrop = (string) ( $_REQUEST['facs_crop'] ?? '' ) === '1';
 		if ( ! $isMeta && ! $isCrop ) return false;
 		$path = tt_fc_facsexport_doc_path( $projectRoot, (string) ( $_REQUEST['cid'] ?? '' ) );
-		$dom = $path !== '' ? tt_fc_facsexport_load( $path ) : null;
+		$doc = $path !== '' ? tt_fc_facsexport_doc( $projectRoot, $path ) : null;
 		if ( $isMeta ) {
 			if ( ! headers_sent() ) header( 'Content-Type: application/json; charset=UTF-8' );
-			$out = $dom ? tt_fc_facsexport_meta( $dom, (string) ( $_REQUEST['tok'] ?? '' ) ) : array( 'ok' => false, 'error' => 'document not found' );
+			$out = $doc ? tt_fc_facsexport_meta( $doc, (string) ( $_REQUEST['tok'] ?? '' ) ) : array( 'ok' => false, 'error' => 'document not found' );
 			print json_encode( $out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 			return true;
 		}
 		$err = '';
-		$png = $dom ? tt_fc_facsexport_crop( $dom, (string) ( $_REQUEST['facs'] ?? '' ), $_REQUEST, $err ) : null;
+		$png = $doc ? tt_fc_facsexport_crop( $doc, (string) ( $_REQUEST['facs'] ?? '' ), $_REQUEST, $err ) : null;
 		if ( $png === null ) {
-			http_response_code( $dom ? 422 : 404 );
+			http_response_code( $doc ? 422 : 404 );
 			if ( ! headers_sent() ) header( 'Content-Type: text/plain; charset=UTF-8' );
-			print $dom ? $err : 'document not found';
+			print $doc ? $err : 'document not found';
 			return true;
 		}
 		if ( ! headers_sent() ) {
@@ -61,72 +61,75 @@ if ( ! function_exists( 'tt_fc_facsexport_serve' ) ) {
 		return $p;
 	}
 
-	/** The document as a DOM (no network, no entity expansion), or null. */
-	function tt_fc_facsexport_load( $path ) {
-		if ( ! class_exists( 'DOMDocument' ) ) return null;
-		$dom = new DOMDocument();
-		$prev = libxml_use_internal_errors( true );
-		$ok = $dom->load( $path, LIBXML_NONET | LIBXML_PARSEHUGE | LIBXML_COMPACT );
-		libxml_clear_errors();
-		libxml_use_internal_errors( $prev );
-		return $ok ? $dom : null;
+	/**
+	 * The document through TEITOK's TTXML, as TEITOK's own pages read it (with an xmlindexer-backed TTXML: from the
+	 * index, without parsing the whole document), or null when it does not load. $path: from tt_fc_facsexport_doc_path.
+	 */
+	function tt_fc_facsexport_doc( $projectRoot, $path ) {
+		global $ttroot;
+		if ( ! class_exists( 'TTXML' ) ) {
+			if ( empty( $ttroot ) || ! is_file( "$ttroot/common/Sources/ttxml.php" ) ) return null;
+			require_once "$ttroot/common/Sources/ttxml.php";
+		}
+		$root = realpath( $projectRoot );
+		if ( ! $root ) return null;
+		if ( realpath( getcwd() ) !== $root ) chdir( $root );   // TTXML reads xmlfiles/ relative to the project
+		$rel = substr( $path, strlen( realpath( "$root/xmlfiles" ) ) + 1 );
+		ob_start();
+		$tt = new TTXML( $rel, 0, 'readonly' );   // readonly: from the index also for a logged-in user
+		ob_end_clean();
+		if ( ! empty( $tt->xh ) ) return $tt;   // light mode: the full tree is never loaded here
+		return is_object( $tt->xml ) ? $tt : null;
 	}
 
-	/** The first non-empty text of an XPath query (attribute value or element text, spaces collapsed). */
-	function tt_fc_facsexport_first( DOMXPath $xp, $query, $context = null ) {
-		$nodes = $context ? @$xp->query( $query, $context ) : @$xp->query( $query );
-		if ( ! $nodes ) return '';
-		foreach ( $nodes as $n ) {
-			$t = trim( preg_replace( '/\s+/u', ' ', (string) $n->textContent ) );
+	/** The first non-empty text of the header's nodes that XPath $q (relative to the teiHeader) selects, spaces collapsed. */
+	function tt_fc_facsexport_hfirst( $tt, $q ) {
+		if ( ! isset( $tt->header ) || ! is_object( $tt->header ) ) return '';
+		foreach ( (array) $tt->header->xpath( $q ) as $n ) {
+			$t = trim( preg_replace( '/\s+/u', ' ', (string) $n ) );
 			if ( $t !== '' ) return $t;
 		}
 		return '';
 	}
 
-	/** Title, folio, line and licence for the caption. */
-	function tt_fc_facsexport_meta( DOMDocument $dom, $tok ) {
-		$xp = new DOMXPath( $dom );
-		$out = array(
-			'ok' => true,
-			'title' => tt_fc_facsexport_first( $xp, '//teiHeader/fileDesc/titleStmt/title | //teiHeader//title' ),
-			'folio' => '',
-			'line' => '',
-			// a licence's link (target) when it has one, else its text, else the availability statement
-			'licence' => tt_fc_facsexport_first( $xp, '//teiHeader//availability/licence/@target | //teiHeader//availability/licence | //teiHeader//availability/p' ),
-		);
-		$tok = trim( $tok );
-		if ( $tok !== '' && preg_match( '/^[A-Za-z0-9_.:\-]+$/', $tok ) ) {
-			$node = $xp->query( "//*[@id='$tok' or @xml:id='$tok']" );
-			$el = ( $node && $node->length ) ? $node->item( 0 ) : null;
-			if ( $el ) {
-				$out['folio'] = tt_fc_facsexport_first( $xp, '(preceding::pb[@n])[last()]/@n', $el );
-				$out['line'] = tt_fc_facsexport_first( $xp, 'ancestor::l[@n][1]/@n', $el );
-				if ( $out['line'] === '' ) {
-					// the line break before the token, when no page break comes between them
-					$lb = $xp->query( '(preceding::lb[@n])[last()]', $el );
-					$lbEl = ( $lb && $lb->length ) ? $lb->item( 0 ) : null;
-					if ( $lbEl && (int) $xp->evaluate( 'count(preceding::pb)', $lbEl ) === (int) $xp->evaluate( 'count(preceding::pb)', $el ) ) {
-						$out['line'] = trim( $lbEl->getAttribute( 'n' ) );
-					}
-				}
-			}
+	/**
+	 * Title, folio, line and licence for the caption:
+	 *   title    the first non-empty <title> in the teiHeader
+	 *   licence  in the teiHeader's availability: a licence's @target, else a licence's text, else an availability/p
+	 *   folio, line   TTXML's tokplace(): the <pb n> before the token; its <l n>, or the <lb n> before it on that page
+	 */
+	function tt_fc_facsexport_meta( $tt, $tok ) {
+		$out = array( 'ok' => true, 'title' => tt_fc_facsexport_hfirst( $tt, './/title' ), 'folio' => '', 'line' => '', 'licence' => '' );
+		foreach ( array( './/availability/licence/@target', './/availability/licence', './/availability/p' ) as $q ) {
+			$out['licence'] = tt_fc_facsexport_hfirst( $tt, $q );
+			if ( $out['licence'] !== '' ) break;
+		}
+		$place = method_exists( $tt, 'tokplace' ) ? $tt->tokplace( (string) $tok ) : null;
+		if ( $place ) {
+			$out['folio'] = $place['folio'];
+			$out['line'] = $place['line'];
 		}
 		return $out;
+	}
+
+	/** Does the document name this image (an element with this @facs)? $facs: without a single quote. */
+	function tt_fc_facsexport_names( $tt, $facs ) {
+		$q = "//*[@facs='$facs']";
+		if ( method_exists( $tt, 'exists_any' ) ) return (bool) $tt->exists_any( $q );   // from the index when there is one
+		return (bool) $tt->xpath( $q );
 	}
 
 	/**
 	 * The region of an external @facs image as PNG bytes, or null with $err set.
 	 * $q: x, y, w, h (image pixels).
 	 */
-	function tt_fc_facsexport_crop( DOMDocument $dom, $facs, $q, &$err ) {
+	function tt_fc_facsexport_crop( $doc, $facs, $q, &$err ) {
 		$facs = trim( $facs );
 		if ( ! preg_match( '#^https?://#i', $facs ) || strpos( $facs, "'" ) !== false ) {
 			$err = 'only http(s) images are cropped here';
 			return null;
 		}
-		$xp = new DOMXPath( $dom );
-		$named = $xp->query( "//*[@facs='$facs']" );
-		if ( ! $named || ! $named->length ) {
+		if ( ! tt_fc_facsexport_names( $doc, $facs ) ) {
 			$err = 'the document does not name this image';
 			return null;
 		}
