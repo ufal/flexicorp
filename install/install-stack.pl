@@ -12,6 +12,13 @@
 #               only where one is given (--manatee-src DIR, remembered) — skipped otherwise
 #   portal      the FQS portal (one TEITOK project that searches many FQS corpora), into the
 #               projects given with --portal DIR (remembered) — skipped otherwise
+#   flexitools  flexitools-core's shared TEITOK PHP (job runner, guards; teitok_modules/install-flexitools.pl): the
+#               pages of xmlindexer (and other tools) need it. Optional: skipped, with a note, where its
+#               repository cannot be reached
+#   xmlindexer  the XML byte-range indexer (xmlindexer program, C++17 + cmake + expat) and its TEITOK pages
+#               (the XML search; the program is what TEITOK's TTXML and xmlhandle use for big files when it is
+#               on the PATH). Optional: skipped, with a note, where there is no compiler, cmake or expat, or
+#               its repository cannot be reached
 #   geomap      the geomap pages (atlas, area maps: teitok_modules/install-geomap.pl), from its
 #               checkout in the git folder (<git folder>/geomap) — skipped where there is none.
 #               The atlas came with flexicorp's pages before: where geomap is not installed, the
@@ -45,7 +52,7 @@
 #                         [the folder of the flexicorp checkout this script runs from;
 #                          else the one the previous run used; else next to TEITOK]
 #   --prefix DIR          binaries and libraries (default /usr/local)
-#   --only LIST           comma-separated subset of: teitok,flexicorp,pages,flexencoder,pando,fqs,manatee,portal,geomap
+#   --only LIST           comma-separated subset of: teitok,flexicorp,pages,flexencoder,pando,fqs,manatee,portal,flexitools,xmlindexer,geomap
 #   --skip LIST           components to leave out
 #   --channel stable|edge which versions to install, kept for later runs (and --cron):
 #                         stable   released versions: each repository's `stable` branch,
@@ -77,6 +84,10 @@
 #   --flexencoder-repo URL (default https://github.com/ufal/flexencoder.git; flexencoder and
 #                         the pando adapter libflexicorp_pando)
 #   --flexencoder-ref REF
+#   --flexitools-repo URL (default https://github.com/ufal/flexitools-core.git)
+#   --flexitools-ref REF
+#   --xmlindexer-repo URL (default https://github.com/ufal/xmlindexer.git)
+#   --xmlindexer-ref REF
 #   --geomap-ref REF      a branch, tag or commit for the geomap checkout (it is not cloned: check it
 #                         out into the git folder to install it)
 #   --manatee-src DIR     a manatee-open source tree configured as KonText's Manatee is
@@ -136,11 +147,13 @@ my %o = (
 	'pando-repo'     => 'https://github.com/ufal/pando.git',
 	'fqs-repo'       => 'https://github.com/ufal/fqs.git',
 	'flexencoder-repo' => 'https://github.com/ufal/flexencoder.git',
+	'xmlindexer-repo'  => 'https://github.com/ufal/xmlindexer.git',
+	'flexitools-repo'  => 'https://github.com/ufal/flexitools-core.git',
 	only => '', skip => '',
 );    # channel and *-ref: undefined when not given (then the kept ones count)
 my @ORIG_ARGV = @ARGV;    # to restart with the same options when the pull updated this script
 GetOptions( \%o, 'detect', 'check', 'q|yes', 'teitok-root=s', 'shared=s', 'modules=s', 'web-user=s', 'git-folder=s', 'channel=s', 'edge-branch=s',
-	'prefix=s', 'only=s', 'skip=s', 'flexicorp-repo=s', 'flexicorp-ref=s', 'pando-repo=s', 'pando-ref=s', 'fqs-repo=s', 'fqs-ref=s', 'flexencoder-repo=s', 'flexencoder-ref=s', 'geomap-ref=s',
+	'prefix=s', 'only=s', 'skip=s', 'flexicorp-repo=s', 'flexicorp-ref=s', 'pando-repo=s', 'pando-ref=s', 'fqs-repo=s', 'fqs-ref=s', 'flexencoder-repo=s', 'flexencoder-ref=s', 'xmlindexer-repo=s', 'xmlindexer-ref=s', 'flexitools-repo=s', 'flexitools-ref=s', 'geomap-ref=s',
 	'manatee-src=s', 'portal=s', 'no-pull', 'no-deps', 'fqs-admin=s', 'no-check', 'no-frontends', 'force:s', 'cron', 'auto-update:s', 'no-auto-update', 'help|h' ) or exit 2;
 my $CRON = $o{cron} ? 1 : 0;
 $o{q} = 1 if $CRON;
@@ -477,7 +490,7 @@ my $THIS_INSTALL = "teitok_root=$D->{teitok_root}\nshared=$D->{shared}\nweb_user
 	if ( open my $cf, '>', $CONFIRMED ) { print $cf $THIS_INSTALL; close $cf; }
 }
 
-my %want = map { $_ => 1 } qw(teitok flexicorp pages flexencoder pando fqs manatee portal geomap);
+my %want = map { $_ => 1 } qw(teitok flexicorp pages flexencoder pando fqs manatee portal flexitools xmlindexer geomap);
 if ( $o{only} ) { %want = map { $_ => 1 } split /[,\s]+/, $o{only}; }
 delete $want{$_} for split /[,\s]+/, $o{skip};
 
@@ -492,7 +505,7 @@ fail("--channel is stable or edge, not '$CHANNEL'") unless $CHANNEL =~ /^(?:stab
 my $CHANNEL_WHY = defined $o{channel} ? '--channel' : defined $KEPT{channel} ? "kept in $CHANNEL_FILE"
 	: -f $MANIFEST ? 'an installation from before channels: it keeps following the branches' : 'a first install';
 my %REF;    # component => the branch, tag or commit asked for ('' = what its channel says)
-for my $c (qw(flexicorp pando fqs flexencoder geomap)) { $REF{$c} = $o{"$c-ref"} // $KEPT{"$c-ref"} // ''; }
+for my $c (qw(flexicorp pando fqs flexencoder flexitools xmlindexer geomap)) { $REF{$c} = $o{"$c-ref"} // $KEPT{"$c-ref"} // ''; }
 # the branch edge follows: named, not "the remote's default", which may be `stable`. Not given:
 # per repository `dev` where it has one (main = released, dev = development), else `main`
 my $EDGE_BRANCH = $o{'edge-branch'} // $KEPT{'edge-branch'} // '';
@@ -572,25 +585,32 @@ sub rust_ok {
 	return '';
 }
 
+# expat's header (xmlindexer needs it); on macOS it is part of the SDK as well as Homebrew's
+sub expat_ok {
+	my @inc = qw(/usr/include /usr/local/include /opt/homebrew/include /opt/homebrew/opt/expat/include /usr/local/opt/expat/include);
+	if ($MAC) { my $sdk = capture('xcrun --show-sdk-path'); push @inc, "$sdk/usr/include" if $sdk ne ''; }
+	return scalar grep { -f "$_/expat.h" } @inc;
+}
+
 # build tools already there (an upgrade): no package manager run
 sub build_tools_ok {
 	my $re2 = capture('pkg-config --exists re2 && echo y') eq 'y' || grep { -f "$_/re2/re2.h" } ( '/usr/include', '/usr/local/include', '/opt/homebrew/include' );
 	return have('git') && have('make') && ( have('cmake') || have('cmake3') ) && ( have('c++') || have('g++') || have('clang++') )
-		&& python_ok() ne '' && $re2 && ( !$want{fqs} || rust_ok() ne '' );
+		&& python_ok() ne '' && $re2 && ( !$want{fqs} || rust_ok() ne '' ) && ( !$want{xmlindexer} || expat_ok() );
 }
 if ( !$o{'no-deps'} && -f $MANIFEST && build_tools_ok() ) {
 	step('System packages for building');
-	say_("  compilers, cmake, RE2, Python and Rust are there: no package installs\n");
+	say_("  compilers, cmake, RE2, expat, Python and Rust are there: no package installs\n");
 } elsif ( !$o{'no-deps'} ) {
 	step('System packages for building');
 	my %pk = (
-		apt    => [qw(git g++ make cmake pkg-config libre2-dev python3 python3-venv python3-dev curl ca-certificates sudo)],
-		dnf    => [qw(git gcc-c++ make cmake pkgconf-pkg-config re2-devel python3 python3-devel curl sudo)],
-		yum    => [qw(git gcc-c++ make cmake3 pkgconfig re2-devel python3 python3-devel curl sudo)],
-		zypper => [qw(git gcc-c++ make cmake pkg-config re2-devel python3 python3-devel curl sudo)],
-		apk    => [qw(git g++ make cmake pkgconf re2-dev python3 py3-pip curl sudo bash linux-headers)],
-		pacman => [qw(git base-devel cmake re2 python curl sudo)],
-		brew   => [qw(git cmake re2 pkg-config python@3.12)],
+		apt    => [qw(git g++ make cmake pkg-config libre2-dev libexpat1-dev python3 python3-venv python3-dev curl ca-certificates sudo)],
+		dnf    => [qw(git gcc-c++ make cmake pkgconf-pkg-config re2-devel expat-devel python3 python3-devel curl sudo)],
+		yum    => [qw(git gcc-c++ make cmake3 pkgconfig re2-devel expat-devel python3 python3-devel curl sudo)],
+		zypper => [qw(git gcc-c++ make cmake pkg-config re2-devel libexpat-devel python3 python3-devel curl sudo)],
+		apk    => [qw(git g++ make cmake pkgconf re2-dev expat-dev python3 py3-pip curl sudo bash linux-headers)],
+		pacman => [qw(git base-devel cmake re2 expat python curl sudo)],
+		brew   => [qw(git cmake re2 expat pkg-config python@3.12)],
 	);
 	if ( $PKG eq 'dnf' ) {
 		# RE2 on RHEL-likes lives in EPEL / CRB
@@ -860,6 +880,26 @@ my ( $FQS, $FQS_COMMIT ) = ( '', '' );
 my ( $FLEXENC, $FLEXENC_COMMIT ) = ( '', '' );
 ( $FLEXENC, $FLEXENC_COMMIT ) = checkout( 'flexencoder', $o{'flexencoder-repo'}, ref_for('flexencoder') )
 	if $want{flexencoder} || $want{pando};
+# flexitools-core (shared PHP of the tools' pages): optional, like xmlindexer
+my ( $FLEXITOOLS, $FLEXITOOLS_COMMIT ) = ( '', '' );
+if ( $want{flexitools} || $want{xmlindexer} ) {
+	if ( -d "$GIT/flexitools-core/.git" || capture( 'GIT_TERMINAL_PROMPT=0 git ls-remote ' . q_( $o{'flexitools-repo'} ) . ' HEAD 2>/dev/null' ) ne '' ) {
+		( $FLEXITOOLS, $FLEXITOOLS_COMMIT ) = checkout( 'flexitools-core', $o{'flexitools-repo'}, ref_for('flexitools') );
+	} else {
+		warn_("flexitools-core: $o{'flexitools-repo'} cannot be reached and there is no checkout in $GIT: left out (optional; the XML search page needs it)");
+		$want{flexitools} = 0;
+	}
+}
+# xmlindexer: optional. Not reachable (no checkout yet, and the repository does not answer): left out with a note
+my ( $XMLIDX, $XMLIDX_COMMIT ) = ( '', '' );
+if ( $want{xmlindexer} ) {
+	if ( -d "$GIT/xmlindexer/.git" || capture( 'GIT_TERMINAL_PROMPT=0 git ls-remote ' . q_( $o{'xmlindexer-repo'} ) . ' HEAD 2>/dev/null' ) ne '' ) {
+		( $XMLIDX, $XMLIDX_COMMIT ) = checkout( 'xmlindexer', $o{'xmlindexer-repo'}, ref_for('xmlindexer') );
+	} else {
+		warn_("xmlindexer: $o{'xmlindexer-repo'} cannot be reached and there is no checkout in $GIT: left out (optional)");
+		$want{xmlindexer} = 0;
+	}
+}
 # geomap (the atlas and area maps): installed where it is checked out next to the others, never cloned
 my ( $GEOMAP, $GEOMAP_COMMIT ) = ( '', '' );
 ( $GEOMAP, $GEOMAP_COMMIT ) = checkout( 'geomap', '', ref_for('geomap') ) if $want{geomap} && -d "$GIT/geomap/.git";
@@ -943,11 +983,13 @@ my %SRC = (
 	fqs         => prints( source_print( $FQS, '' ) ),
 	manatee     => prints( source_print( $FQS, 'manatee' ), manatee_print($MSRC), $MSRC ),
 	portal      => @PORTALS ? prints( source_print( $FLEXI, 'teitok_modules/portal' ), join( ';', @PORTALS ) ) : '',
+	flexitools  => $FLEXITOOLS ne '' ? prints( source_print( $FLEXITOOLS, 'teitok_modules' ), $D->{modules} || $D->{shared} ) : '',
+	xmlindexer  => $XMLIDX ne '' ? prints( source_print( $XMLIDX, '' ), $D->{modules} || $D->{shared} ) : '',
 	geomap      => $GEOMAP ne '' ? prints( source_print( $GEOMAP, 'teitok_modules' ), $D->{modules} || $D->{shared} ) : '',
 );
 my %FORCE;
 if ( defined $o{force} ) {
-	%FORCE = $o{force} eq '' ? map { $_ => 1 } qw(teitok flexicorp pages flexencoder pando fqs manatee portal geomap) : map { $_ => 1 } split /[,\s]+/, $o{force};
+	%FORCE = $o{force} eq '' ? map { $_ => 1 } qw(teitok flexicorp pages flexencoder pando fqs manatee portal flexitools xmlindexer geomap) : map { $_ => 1 } split /[,\s]+/, $o{force};
 }
 my ( %BUILT, @UNCHANGED );
 # true (and says so) when a component can be left as it is
@@ -1104,6 +1146,52 @@ if ( $want{pages} && !unchanged( 'pages', -f ( $D->{modules} || $D->{shared} ) .
 	fail('installing the TEITOK pages failed') if $?;
 	$manifest{pages} = { version => $FLEXI_VERSION, commit => $FLEXI_COMMIT, source => $SRC{pages} };
 	$BUILT{pages} = 1;
+}
+
+# ── flexitools-core pages (optional): the shared PHP other tools' pages need ──────────
+if ( $want{flexitools} && $FLEXITOOLS ne '' && !unchanged( 'flexitools', -f ( $D->{modules} || $D->{shared} ) . '/Sources/flexitools-jobs.php' ) ) {
+	step( 'flexitools shared pages for TEITOK (' . ( $D->{modules} ? 'modules layer' : 'shared project' ) . ')' );
+	my $fi = "$FLEXITOOLS/teitok_modules/install-flexitools.pl";
+	fail("$fi not found") unless -f $fi;
+	my $out = $D->{modules}
+		? `perl @{[q_($fi)]} --modules @{[q_($D->{modules})]} --shared @{[q_($D->{shared})]} 2>&1`
+		: `perl @{[q_($fi)]} --shared @{[q_($D->{shared})]} --user @{[q_($WEBU)]} 2>&1`;
+	say_( map { "  $_\n" } split /\n/, $out );
+	fail('installing the flexitools pages failed') if $?;
+	$manifest{flexitools} = { commit => $FLEXITOOLS_COMMIT, source => $SRC{flexitools} };
+	$BUILT{flexitools} = 1;
+}
+
+# ── xmlindexer (optional): the program, then its TEITOK pages ────────────────────
+if ( $want{xmlindexer} && $XMLIDX ne '' && !unchanged( 'xmlindexer', -x "$PREFIX/bin/xmlindexer" && -f ( $D->{modules} || $D->{shared} ) . '/Sources/xmlindexer.php' ) ) {
+	step('xmlindexer');
+	my @missing = grep { !have($_) } qw(cmake c++);
+	push @missing, 'expat (expat.h)' unless expat_ok();
+	if (@missing) {
+		warn_( 'xmlindexer: not built, missing: ' . join( ', ', @missing ) . ' (Debian/Ubuntu: apt install cmake g++ libexpat1-dev; macOS: brew install cmake expat). TEITOK works without it' );
+		$BUILT{xmlindexer} = 0;
+	} else {
+		my $b = fresh_dir('xmlindexer');
+		copy_tree( $XMLIDX, $b );    # never reuses objects from the checkout
+		my $jobs = capture('nproc') || capture('sysctl -n hw.ncpu') || 2;
+		run( 'configure (cmake)', [ 'cmake', '-S', '.', '-B', 'build', '-DCMAKE_BUILD_TYPE=Release' ], cwd => $b );
+		run( 'build', [ 'cmake', '--build', 'build', '-j', $jobs ], cwd => $b );
+		install_file( "$b/build/xmlindexer", "$PREFIX/bin/xmlindexer", 0755 );
+		my $v = capture( q_("$PREFIX/bin/xmlindexer") . ' version 2>&1' );
+		fail('the installed xmlindexer does not answer "xmlindexer version"') if $v !~ /xmlindexer\s+\d/;
+		say_("  installed: $PREFIX/bin/xmlindexer ($v)\n");
+		# its TEITOK pages (the XML search), by its own installer, into the modules layer or the shared project
+		my $xi = "$XMLIDX/teitok_modules/install-xmlindexer.pl";
+		if ( -f $xi ) {
+			my $out = $D->{modules}
+				? `perl @{[q_($xi)]} --modules @{[q_($D->{modules})]} --shared @{[q_($D->{shared})]} 2>&1`
+				: `perl @{[q_($xi)]} --shared @{[q_($D->{shared})]} --user @{[q_($WEBU)]} 2>&1`;
+			say_( map { "  $_\n" } split /\n/, $out );
+			warn_('installing the xmlindexer pages failed') if $?;
+		}
+		$manifest{xmlindexer} = { commit => $XMLIDX_COMMIT, source => $SRC{xmlindexer} };
+		$BUILT{xmlindexer} = 1;
+	}
 }
 
 # ── geomap pages (only where geomap is checked out in the git folder) ───────────
@@ -1545,7 +1633,7 @@ if ( $o{'fqs-admin'} ) {
 	print $fh "{\n  \"installer\": \"install-stack.pl $VERSION\",\n  \"updated\": \"" . strftime( '%Y-%m-%dT%H:%M:%S%z', localtime ) . "\",\n";
 	print $fh "  \"teitok_root\": \"$D->{teitok_root}\",\n  \"shared\": \"$D->{shared}\",\n  \"modules\": \"@{[ $D->{modules} // '' ]}\",\n  \"web_user\": \"$WEBU\",\n  \"git_folder\": \"$GIT\",\n  \"channel\": \"$CHANNEL\",\n  \"components\": {\n";
 	my @parts;
-	for my $c (qw(teitok flexicorp pages flexencoder pando fqs manatee portal geomap)) {
+	for my $c (qw(teitok flexicorp pages flexencoder pando fqs manatee portal flexitools xmlindexer geomap)) {
 		if ( $manifest{$c} ) {
 			my $m = $manifest{$c};
 			my %e = ( %$m, installed => $m->{installed} // $STAMP );
@@ -1554,7 +1642,7 @@ if ( $o{'fqs-admin'} ) {
 	}
 	# where each checkout stood (a tag on stable): after the components, as a flat object
 	$AT{teitok} = $TT_COMMIT ne '' ? describe($TT) : '';
-	my @at = map { "\"$_\": \"$AT{$_}\"" } grep { ( $AT{$_} // '' ) ne '' } qw(teitok flexicorp pando fqs flexencoder geomap);
+	my @at = map { "\"$_\": \"$AT{$_}\"" } grep { ( $AT{$_} // '' ) ne '' } qw(teitok flexicorp pando fqs flexencoder flexitools-core xmlindexer geomap);
 	print $fh join( ",\n", @parts ), "\n  },\n  \"checkouts\": {" . join( ', ', @at ) . "}\n}\n";
 	close $fh;
 	rename "$mf.new-$$", $mf;
@@ -1657,7 +1745,7 @@ if ( !$CRON ) {
 }
 
 step('Done');
-my @built = grep { $BUILT{$_} } qw(teitok flexicorp pages flexencoder pando fqs portal geomap);
+my @built = grep { $BUILT{$_} } qw(teitok flexicorp pages flexencoder pando fqs portal flexitools xmlindexer geomap);
 say_( "  installed: " . ( @built ? join( ', ', @built ) : 'nothing to rebuild' ) . "\n" );
 say_( "  unchanged: " . join( ', ', @UNCHANGED ) . "\n" ) if @UNCHANGED;
 say_( "  updated by the pull: " . join( ', ', map { "$_ ($PULLED{$_})" } sort keys %PULLED )

@@ -4,6 +4,8 @@ flexiCorp is a multi-backend corpus interface for TEITOK / EasyCorp and stand-al
 
 **Full documentation:** will live in the repository wiki (installation, backends, TEITOK integration, JSON API, and UI integration). This README only covers the essentials.
 
+<sub>For adaptations with an AI assistant, start from [AGENTS.md](AGENTS.md): it says where changes go so they survive updates.</sub>
+
 ---
 
 ## Install

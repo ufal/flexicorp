@@ -1,4 +1,5 @@
 <?php
+// Part of flexicorp core: replaced on every update. For local changes write an extension (docs/Extensions.md); see https://github.com/ufal/flexicorp/blob/main/AGENTS.md
 
 	global $maintext, $ttroot, $ecscripts;
 	require_once("$ttroot/common/Sources/venv.php");

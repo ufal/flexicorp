@@ -5,6 +5,8 @@
 #
 # Environment:
 #   PANDO_SRC   your pando checkout   (default: ../pando next to flexicorp)
+#   XMLINDEXER_SRC your xmlindexer checkout (default: ../xmlindexer next to flexicorp; left out when missing)
+#   FLEXITOOLS_SRC your flexitools-core checkout (default: ../flexitools; left out when missing)
 #   TEITOK_SRC  a TEITOK checkout to use instead of GitLab (optional)
 #   KEEP=1      leave the containers running after the checks (to look around)
 #
@@ -15,6 +17,8 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 FLEXI=$(cd "$HERE/../.." && pwd)
 PANDO_SRC=${PANDO_SRC:-$FLEXI/../pando}
+XMLINDEXER_SRC=${XMLINDEXER_SRC:-$FLEXI/../xmlindexer}
+FLEXITOOLS_SRC=${FLEXITOOLS_SRC:-$FLEXI/../flexitools}
 cd "$HERE"
 mkdir -p bundles results
 rm -f bundles/*.bundle
@@ -37,6 +41,8 @@ echo "Bundling sources"
 snapshot "$FLEXI" "$HERE/bundles/flexicorp.bundle"
 [ -d "$PANDO_SRC/.git" ] || { echo "pando checkout not found at $PANDO_SRC (set PANDO_SRC)"; exit 1; }
 snapshot "$PANDO_SRC" "$HERE/bundles/pando.bundle"
+if [ -d "$FLEXITOOLS_SRC/.git" ]; then snapshot "$FLEXITOOLS_SRC" "$HERE/bundles/flexitools-core.bundle"; fi
+if [ -d "$XMLINDEXER_SRC/.git" ]; then snapshot "$XMLINDEXER_SRC" "$HERE/bundles/xmlindexer.bundle"; else echo "  (no xmlindexer checkout at $XMLINDEXER_SRC: the installer skips it)"; fi
 if [ -n "${TEITOK_SRC:-}" ]; then snapshot "$TEITOK_SRC" "$HERE/bundles/TEITOK.bundle"; fi
 
 # (bash 3.2 on macOS: no mapfile, no associative arrays)

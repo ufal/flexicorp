@@ -17,6 +17,9 @@ extension point (below); it keeps working across updates.
 | You want to… | Do this | Lives in | Start from |
 |---|---|---|---|
 | Show search results another way (cards, a compact line, a different layout, extra info per hit) | A flexicorp **extension** with its own view, offered under *Display* | The project's `Scripts/` and `Pages/`, declared in `Resources/settings.xml` | [docs/Extensions.md](docs/Extensions.md), `examples/extensions/sentence-cards/` |
+| Mark tokens in the results (names, words from your own list, annotation to check) | An **extension** with `tokenMarks`: a `data-x-…` attribute on the tokens, styled by the extension's CSS | Same | [docs/Extensions.md](docs/Extensions.md) (Marks on tokens), `examples/extensions/token-marks/` |
+| Show frequencies another way (a treemap, a map of your own, a chart your field uses) | An **extension** with `charts`: a view of *Stats → Frequency* drawn from the frequency rows | Same | [docs/Extensions.md](docs/Extensions.md) (Charts of frequencies), `examples/extensions/treemap-chart/` |
+| Add something to do with each hit (send it to a tool, look a word up, copy a citation) | An **extension** with `hitActions`: a link or button after each hit's Context link | Same | [docs/Extensions.md](docs/Extensions.md) (Actions on each hit), `examples/extensions/hit-actions/` |
 | Add a button, a computed value or a small function to the search page | An **extension** with `methods()` only (no view) | Same | Same |
 | Classify hits with your own categories or values | The **Classify** tool (custom layers) that flexicorp already has: no code needed | Project data | The *Classify* link next to a result |
 | Change wording, colours, fonts | Project CSS loaded by an extension (`css="…"`), or the project's own TEITOK stylesheet | The project's `Scripts/` | `examples/extensions/sentence-cards/sentence_cards.css` |
@@ -46,6 +49,8 @@ the page or the server response yourself:
 - `getRenderedXmlContext(hit[, 'source'|'target'])`: a hit's context as TEITOK XML, with the hit highlighted.
 - `getGroupedAlignedCompanions(hit)`: the aligned partners of a hit, for an aligned query.
 - `getHitDocUrl(hit)`, `getHitDocLabel(hit)`: link and label of the hit's document.
+- `frequencyChartData()`: the frequency rows of *Stats → Frequency* as `{fields, compare, total, rows: [{values, count, ipm, pct, queries}]}`.
+- `getHitMatchTokens(hit)`: the matched tokens as `{id, text, atts}` (lemma, upos … in `atts`), whatever the engine.
 - `openCorpusContext(hit)`: open the hit in its document.
 - `isXmlContext()`: whether contexts come as XML.
 - `searchExtensionViewKey()`: which of your extension's views is chosen.

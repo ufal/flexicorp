@@ -34,6 +34,7 @@
 #   --admin-email EMAIL   --admin-password PW     the shared project's admin (asked otherwise)
 #   --teitok-repo URL     (default https://gitlab.com/maartenes/TEITOK.git; a local path works)
 #   --flexicorp-repo URL --flexicorp-ref REF --pando-repo URL --pando-ref REF
+#   --xmlindexer-repo URL --xmlindexer-ref REF --flexitools-repo URL --flexitools-ref REF
 #                         passed on to install-stack.pl (flexicorp/install/install-stack.pl)
 #   --channel stable|edge passed on too: released versions (the default for a new
 #                         installation) or the newest commits (test servers)
@@ -59,11 +60,15 @@ my %o = (
 	'flexicorp-ref'  => '',
 	'pando-repo'     => 'https://github.com/ufal/pando.git',
 	'pando-ref'      => '',
+	'xmlindexer-repo' => '',    # '' = install-stack.pl's default
+	'xmlindexer-ref'  => '',
+	'flexitools-repo' => '',
+	'flexitools-ref'  => '',
 	'shared-name'    => 'shared',
 );
 GetOptions( \%o, 'q', 'v', 'modules=s', 'modules-owner=s', 'no-modules', 'upgrade', 'fresh', 'webserver=s', 'no-stack', 'no-flexicorp', 'no-cwb', 'git-folder=s', 'demo!', 'project=s', 'site!', 'site-title=s',
 	'shared-name=s', 'admin-email=s', 'admin-password=s', 'teitok-repo=s', 'flexicorp-repo=s', 'flexicorp-ref=s',
-	'pando-repo=s', 'pando-ref=s', 'check', 'help|h' ) or exit 2;
+	'pando-repo=s', 'pando-ref=s', 'xmlindexer-repo=s', 'xmlindexer-ref=s', 'flexitools-repo=s', 'flexitools-ref=s', 'check', 'help|h' ) or exit 2;
 if ( $o{help} ) { open my $me, '<', $0; while (<$me>) { next if /^#!/; last unless /^#/; s/^# ?//; print; } exit 0; }
 $o{'no-stack'} = 1 if $o{'no-flexicorp'};
 my $quiet = $o{q};
@@ -226,7 +231,7 @@ sub find_stack_script {
 }
 sub stack_args {
 	my @a;
-	for my $k (qw(flexicorp-repo flexicorp-ref pando-repo pando-ref)) { push @a, "--$k", $o{$k} if $o{$k} ne ''; }
+	for my $k (qw(flexicorp-repo flexicorp-ref pando-repo pando-ref xmlindexer-repo xmlindexer-ref flexitools-repo flexitools-ref)) { push @a, "--$k", $o{$k} if $o{$k} ne ''; }
 	push @a, '-q' if $quiet;
 	return @a;
 }

@@ -1,3 +1,4 @@
+/* Part of flexicorp core: replaced on every update. For local changes write an extension (docs/Extensions.md); see https://github.com/ufal/flexicorp/blob/main/AGENTS.md */
 #flexicorp-root.flexicorp-shell {
 	font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 	display: flex;
@@ -1171,6 +1172,31 @@ button.flexicorp-search-change-link {
 
 .flexicorp-hit-context-link:hover,
 .flexicorp-hit-context-link:focus {
+	color: #2f4a63;
+	border-bottom-color: #2f4a63;
+	text-decoration: none;
+}
+
+/* Project extensions' per-hit actions (fc_extensions.js), after the Context link: the same quiet look */
+.flexicorp-hit-action {
+	margin-left: 0.5em;
+	font-weight: 400;
+	font-size: 0.92em;
+	color: #49627a;
+	text-decoration: none;
+	border-bottom: 1px dotted #8aa0b4;
+	white-space: nowrap;
+}
+
+/* in the narrow Context column of the Table and KWIC views: one under the other, below the Context link */
+.flexicorp-results-table-context .flexicorp-hit-action {
+	display: table;
+	margin-left: 0;
+	margin-top: 0.15em;
+}
+
+.flexicorp-hit-action:hover,
+.flexicorp-hit-action:focus {
 	color: #2f4a63;
 	border-bottom-color: #2f4a63;
 	text-decoration: none;

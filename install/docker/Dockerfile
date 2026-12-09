@@ -28,6 +28,10 @@ RUN git config --system --add safe.directory '*' \
  && chmod -R a+rX /src
 
 ENV TEITOK_SRC_ARGS="--flexicorp-repo /src/flexicorp --flexicorp-ref teitok-test-snapshot --pando-repo /src/pando --pando-ref teitok-test-snapshot"
+# xmlindexer (optional component): from its bundle when run-tests.sh made one
+RUN : > /etc/xmlindexer-src-args; \
+    [ -d /src/xmlindexer ] && echo "--xmlindexer-repo /src/xmlindexer --xmlindexer-ref teitok-test-snapshot" >> /etc/xmlindexer-src-args; \
+    [ -d /src/flexitools-core ] && echo "--flexitools-repo /src/flexitools-core --flexitools-ref teitok-test-snapshot" >> /etc/xmlindexer-src-args; true
 
 # scenario "upgrade", step 1: TEITOK as the published installer sets it up
 RUN if [ "$SCENARIO" = upgrade ]; then \
@@ -40,7 +44,7 @@ RUN if [ "$SCENARIO" = upgrade ]; then \
 RUN T=""; [ -d /src/TEITOK ] && T="--teitok-repo /src/TEITOK"; \
     W=""; [ "$SCENARIO" = nginx ] && W="--webserver nginx"; \
     M="--fresh"; [ "$SCENARIO" = upgrade ] && M="--upgrade"; \
-    perl /src/flexicorp/install/install-teitok.pl -q $M $W $T $TEITOK_SRC_ARGS \
+    perl /src/flexicorp/install/install-teitok.pl -q $M $W $T $TEITOK_SRC_ARGS $(cat /etc/xmlindexer-src-args) \
       --admin-email admin@example.org --admin-password teitok $INSTALLER_ARGS --no-check
 
 COPY entrypoint.sh /usr/local/sbin/teitok-test-entrypoint

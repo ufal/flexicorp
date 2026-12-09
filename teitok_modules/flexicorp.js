@@ -1,3 +1,4 @@
+/* Part of flexicorp core: replaced on every update. For local changes write an extension (docs/Extensions.md); see https://github.com/ufal/flexicorp/blob/main/AGENTS.md */
 /** First <p>...</p> → lead (below Hit limit); rest → intro box. Matches tt_flexicorp_split_search_intro_lead_body() in flexicorp.php. */
 function flexicorpSplitSearchIntroHtml(html) {
 	const s = typeof html === 'string' ? html.trim() : '';
@@ -1142,8 +1143,14 @@ function flexicorpApp() {
 	const _extApi = window.ttFlexicorpExtensions;
 	const _ext = _extApi && !_extApi.disabled && typeof _extApi.build === 'function'
 		? _extApi.build(_assembled)
-		: { methods: {}, views: [], status: [] };
-	return Object.assign(_assembled, _ext.methods, {
+		: { methods: {}, views: [], actions: [], charts: [], status: [] };
+	const _noExt = {
+		getHitActions() { return []; }, hitActionHref() { return ''; }, runHitAction() {},
+		frequencyExtensionCharts() { return []; }, frequencyExtensionChartOf() { return null; }, renderFrequencyExtensionChart() {},
+		applyExtensionTokenMarks() {},
+	};
+	return Object.assign(_assembled, _ext.core || _noExt, _ext.methods, {
+		frequencyExtensionNote: '',
 		extensionViews: _ext.views,
 		extensionStatus: _ext.status,
 		extensionsDisabled: !!(_extApi && _extApi.disabled),

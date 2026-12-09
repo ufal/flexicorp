@@ -63,6 +63,12 @@ for my $b (qw(flexencoder pando-index pando flexicorp-pando fqs)) {
 	my $v = $b eq 'flexencoder' ? '' : cap( "$p --version" );
 	ok( "$b: $p" . ( $v ? "  ($v)" : '' ) );
 }
+# xmlindexer is optional: TEITOK's TTXML and the XML search use it where it is on the web user's PATH
+{
+	my $xp = cap( as_u( $webu, "PATH=$fqs_path command -v xmlindexer" ) );
+	if ($xp) { my $xv = cap( as_u( $webu, "$xp version" ) ); ok( "xmlindexer: $xp" . ( $xv ? "  ($xv)" : '' ) ); }
+	else { wrn( 'xmlindexer not found (optional: TEITOK reads big files faster with it, and the XML search needs it)', 'install-stack.pl --only xmlindexer (needs cmake, a C++ compiler and expat)' ); }
+}
 my $fe = cap('flexencoder --help 2>&1');
 if ( $fe =~ /--output-pando/ ) { ok('flexencoder accepts --output-pando') } elsif ($fe) { bad( 'flexencoder does not accept --output-pando (too old for flexicorp reindex)', 'install-stack.pl --only flexencoder' ); }
 my $lib = "$o{prefix}/lib/libflexicorp_pando." . ( $MAC ? 'dylib' : 'so' );

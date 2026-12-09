@@ -18,7 +18,8 @@ window.ttFlexicorpFreqsParts.stats_freqviz = function () {
 	return {
 		/** Views drawn as SVG (not Chart.js): no PNG/PDF export, an SVG download instead. */
 		frequencyVizSvgMode(mode) {
-			return ['sankey', 'wordtree', 'dispersion'].includes(mode === undefined ? this.frequencyVizMode : mode);
+			const m = mode === undefined ? this.frequencyVizMode : mode;
+			return ['sankey', 'wordtree', 'dispersion'].includes(m) || !!this.frequencyExtensionChartOf(m);   // project charts draw into the same box
 		},
 		frequencyScatterAvailable() {
 			const n = this.frequencyCompareQueries().length;
@@ -72,6 +73,7 @@ window.ttFlexicorpFreqsParts.stats_freqviz = function () {
 			if (mode === 'sankey') return this.frequencySankeyAvailable();
 			if (mode === 'wordtree') return this.frequencyWordTreeAvailable();
 			if (mode === 'dispersion') return this.frequencyDispersionAvailable();
+			if (this.frequencyExtensionChartOf(mode)) return this.frequencyExtensionCharts().some((c) => c.value === mode);
 			return true;
 		},
 
@@ -203,6 +205,8 @@ window.ttFlexicorpFreqsParts.stats_freqviz = function () {
 				this.frequencySvgInfo = c.wordtree(box, this.frequencyPathRows(), { root: this.frequencyWordTreeRootLabel(), width });
 			} else if (this.frequencyVizMode === 'dispersion' && c.dispersion) {
 				this.renderFrequencyDispersion(box);
+			} else if (this.frequencyExtensionChartOf(this.frequencyVizMode)) {
+				this.renderFrequencyExtensionChart(box);
 			}
 		},
 		frequencySvgNote() {
@@ -213,6 +217,7 @@ window.ttFlexicorpFreqsParts.stats_freqviz = function () {
 			}
 			if (this.frequencyVizMode === 'wordtree') return 'The most frequent continuations; a larger word occurs more often. Hover over a word for its count.';
 			if (this.frequencyVizMode === 'dispersion') return this.frequencyDispersionNote();
+			if (this.frequencyExtensionChartOf(this.frequencyVizMode)) return this.frequencyExtensionNote || '';
 			return '';
 		},
 		downloadFrequencySvg() {

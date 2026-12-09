@@ -1,3 +1,4 @@
+/* Part of flexicorp core: replaced on every update. For local changes write an extension (docs/Extensions.md); see https://github.com/ufal/flexicorp/blob/main/AGENTS.md */
 /**
  * flexicorp TEITOK UI: Result rendering: aligned hits, summary, tables, XML context, KWIC parts, merged hits.
  * Methods of the flexicorpRoot Alpine component, mixed in by flexicorpApp() (flexicorp.js)
@@ -1488,6 +1489,7 @@ window.ttFlexicorpCoreParts.hits = function () {
 				return fallback;
 			}
 			this.applyHighlightTokenClassesToContainer(container, hit, sideHint);
+			this.applyExtensionTokenMarks(container, hit);   // project extensions' marks (fc_extensions.js)
 			// Drop layout/facsimile attrs on token elements only (not <l>/<lb> line geometry). Stripping
 			// from <tok> avoids huge inline facs previews beside running text; keeping <l bbox> matches
 			// source XML and lets facsimile / line-crop logic see the verse-line box.
@@ -1652,6 +1654,7 @@ window.ttFlexicorpCoreParts.hits = function () {
 			if (this.kwicHitUsesHighlighting(hit)) {
 				this.applyHighlightTokenClassesToContainer(container, hit);
 			}
+			this.applyExtensionTokenMarks(container, hit);   // project extensions' marks (fc_extensions.js)
 
 			const rLeft = document.createRange();
 			if (leftStartNode) rLeft.setStartBefore(leftStartNode);
@@ -1675,6 +1678,46 @@ window.ttFlexicorpCoreParts.hits = function () {
 				return wrapSegments ? `<div class="flexicorp-hit-xml flexicorp-kwic-xml">${h}</div>` : h;
 			};
 			return { left: wrap(left), match: wrap(match), right: wrap(right), isXml: true };
+		},
+
+		/**
+		 * A token element of a context as {id, text, atts}: atts are the corpus's attributes (form, lemma, upos …), without what
+		 * the page adds for its display (handlers, classes, titles, data-flexicorp-*, data-x-* marks), and its own id, not the page's.
+		 */
+		hitTokenInfo(node) {
+			const id = this.xmlElementId(node);
+			const atts = {};
+			for (const a of Array.from(node.attributes)) {
+				if (/^(on|data-flexicorp-|data-x-)/i.test(a.name) || a.name === 'class' || a.name === 'title' || a.name === 'style') continue;
+				atts[a.name] = a.value;
+			}
+			if ('id' in atts) atts.id = id;
+			return { id, text: (node.textContent || node.getAttribute('form') || '').trim(), atts };
+		},
+
+		/**
+		 * Public (extensions, docs/Extensions.md): the matched tokens of a hit, in document order, as
+		 * {id, text, atts} (atts: the token's attributes as in the corpus: form, lemma, upos …). From the
+		 * hit's context XML by its match ids, else from the engine's tokens[]; [] when neither is there.
+		 */
+		getHitMatchTokens(hit) {
+			if (!hit || typeof hit !== 'object') return [];
+			if (Array.isArray(hit.__flexicorpMatchTokens)) return hit.__flexicorpMatchTokens;
+			let out = [];
+			const ids = new Set(this.getHitMatchIds(hit) || []);
+			if (ids.size) {
+				this.buildContextContainer(hit).querySelectorAll('tok, mtok, dtok').forEach((node) => {
+					const info = this.hitTokenInfo(node);
+					if (ids.has(info.id)) out.push(info);
+				});
+			}
+			if (!out.length && Array.isArray(hit.tokens)) {
+				out = hit.tokens.filter((t) => t && typeof t === 'object')
+					.map((t) => ({ id: String(t.id || ''), text: String(t.form || t.word || ''), atts: Object.assign({}, t) }))
+					.filter((t) => t.text !== '');
+			}
+			hit.__flexicorpMatchTokens = out;
+			return out;
 		},
 
 		getContextTokens(hit) {

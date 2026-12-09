@@ -1241,7 +1241,7 @@ window.ttFlexicorpFreqsParts.stats_freq = function () {
 
 		setFrequencyVizMode(mode) {
 			const allowed = new Set(['table', 'bar', 'vbar', 'vbar-error', 'stacked-bar', 'stacked-vbar', 'line', 'radar', 'polar', 'pie', 'doughnut', 'pivot', 'scatter', 'sankey', 'wordtree', 'dispersion']);
-			let next = allowed.has(mode) ? mode : 'table';
+			let next = allowed.has(mode) || this.frequencyExtensionChartOf(mode) ? mode : 'table';   // a project extension's chart (fc_extensions.js) too
 			if (!this.frequencyVizModeAvailable(next)) next = 'table';
 			if (this.frequencyHasCompareQueries() && (next === 'polar' || next === 'pie' || next === 'doughnut')) {
 				next = 'bar';

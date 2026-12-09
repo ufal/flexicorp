@@ -20,6 +20,11 @@ FlexiRequest = Dict[str, Any]
 FlexiResponse = Dict[str, Any]
 
 
+class QueryRefused(RuntimeError):
+    """A query the engine refused (a syntax error, an answer of the wrong kind …): the message goes to the user as
+    the engine wrote it, not as an internal error."""
+
+
 @runtime_checkable
 class CorpusBackend(Protocol):
     """
@@ -94,6 +99,7 @@ BUILTIN_BACKEND_MODULES: Dict[str, str] = {
     "pando": "flexicorp.backends.pando_backend",
     "pmltq": "flexicorp.backends.pmltq_backend",
     "teitokxml": "flexicorp.backends.teitokxml",
+    "xmlindex": "flexicorp.backends.xmlindex_backend",
 }
 
 
@@ -925,6 +931,8 @@ def handle_request(req: FlexiRequest) -> FlexiResponse:
             operation=operation,
             message=str(e) or f"Operation '{operation}' not implemented for backend '{backend_name}'.",
         )
+    except QueryRefused as e:
+        return _make_error_response(backend=backend_name, operation=operation, message=str(e))
     except Exception as e:  # pragma: no cover - defensive
         if backend_name in {"clickhouse", "clickql"}:
             project = dict(req.get("project") or {})

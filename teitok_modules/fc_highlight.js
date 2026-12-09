@@ -1,3 +1,4 @@
+/* Part of flexicorp core: replaced on every update. For local changes write an extension (docs/Extensions.md); see https://github.com/ufal/flexicorp/blob/main/AGENTS.md */
 /**
  * flexicorp TEITOK UI: Query syntax highlighting, hit highlight groups, palette and legend.
  * Methods of the flexicorpRoot Alpine component, mixed in by flexicorpApp() (flexicorp.js)

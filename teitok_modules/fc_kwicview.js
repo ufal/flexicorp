@@ -1,3 +1,4 @@
+/* Part of flexicorp core: replaced on every update. For local changes write an extension (docs/Extensions.md); see https://github.com/ufal/flexicorp/blob/main/AGENTS.md */
 /**
  * flexicorp TEITOK UI: Context scope, search view mode and KWIC window.
  * Methods of the flexicorpRoot Alpine component, mixed in by flexicorpApp() (flexicorp.js)
@@ -395,6 +396,7 @@ window.ttFlexicorpCoreParts.kwicview = function () {
 				let t = e.label;
 				if (!e.ok) t += ' (could not be loaded: ' + e.error + ')';
 				else if (e.refused && e.refused.length) t += ' (not replaced: ' + e.refused.join(', ') + ')';
+				if (e.ok && e.invalid && e.invalid.length) t += ' (not added: ' + e.invalid.join(', ') + ')';
 				return t;
 			});
 			return 'Extensions: ' + parts.join('; ') + '. Not part of flexicorp: they may break after an update; ?noext=1 turns them off.';

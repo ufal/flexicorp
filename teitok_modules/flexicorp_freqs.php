@@ -2230,6 +2230,9 @@
 										<button type="button" class="flexicorp-seg-btn" :class="{ 'flexicorp-seg-btn--active': frequencyVizMode === 'sankey' }" :aria-pressed="frequencyVizMode === 'sankey' ? 'true' : 'false'" x-show="$data.frequencySankeyAvailable()" x-on:click="setFrequencyVizMode('sankey')" title="Flows from the values of the first field to those of the second">Sankey</button>
 										<button type="button" class="flexicorp-seg-btn" :class="{ 'flexicorp-seg-btn--active': frequencyVizMode === 'wordtree' }" :aria-pressed="frequencyVizMode === 'wordtree' ? 'true' : 'false'" x-show="$data.frequencyWordTreeAvailable()" x-on:click="setFrequencyVizMode('wordtree')" title="Word tree: the fields as a sequence of continuations">Word tree</button>
 										<button type="button" class="flexicorp-seg-btn" :class="{ 'flexicorp-seg-btn--active': frequencyVizMode === 'dispersion' }" :aria-pressed="frequencyVizMode === 'dispersion' ? 'true' : 'false'" x-show="$data.frequencyDispersionAvailable()" x-on:click="setFrequencyVizMode('dispersion')" title="Where the hits fall within each text">Dispersion</button>
+										<template x-for="xc in frequencyExtensionCharts()" :key="xc.value">
+											<button type="button" class="flexicorp-seg-btn" x-bind:data-extension="xc.extension" :class="{ 'flexicorp-seg-btn--active': frequencyVizMode === xc.value }" :aria-pressed="frequencyVizMode === xc.value ? 'true' : 'false'" x-on:click="setFrequencyVizMode(xc.value)" x-bind:title="xc.title || null" x-text="xc.label"></button>
+										</template>
 									</div>
 									<div class="flexicorp-freq-viz-toolbar flexicorp-freq-export-toolbar flexicorp-freq-viz-toolbar--inline" x-show="frequencyVizSvgMode()">
 										<span class="flexicorp-inline-label">Export</span>
